@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useConnection } from "~/lib/connection.tsx";
-import { addedTo, takeShared } from "~/lib/shared.ts";
+import { addedOnce, takeShared } from "~/lib/shared.ts";
 import { copyTexts } from "~/lib/text-backup.ts";
 import { isTextKept, readText, unsentKey, writeText } from "~/lib/unsent-text.ts";
 import { useDrafts } from "./drafts-context.ts";
@@ -20,7 +20,7 @@ export function TakeShared(): null {
     }
     const key = unsentKey(userId, "capture");
     const taking = takeShared(async (shared) => {
-      const text = addedTo(readText(key), shared);
+      const text = addedOnce(readText(key), shared);
       writeText(key, text);
       if (!isTextKept(key, text)) {
         return false;

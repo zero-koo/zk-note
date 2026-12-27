@@ -31,9 +31,3 @@ export function forgetChatPlace(): void {
     localStorage.removeItem(key);
   }
 }
-
-export function forgetUnsent(): void {
-  for (const key of keysUnder(CHAT_TEXTS)) {
-    localStorage.removeItem(key);
-  }
-}

@@ -6,7 +6,7 @@
  * A tab goes on with its own text while the field is on the page, whatever
  * another tab writes to the same one. The last typed is what is kept.
  */
-import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once.ts";
+import { forgetAtOnce, keepAtOnce } from "./kept-at-once.ts";
 import { FIELD_TEXTS, textChanged } from "./text-backup.ts";
 
 /** By 사용자 too: a session can end without a logout, and another 사용자 log in then. */
@@ -119,9 +119,3 @@ export function watchText(key: string, watcher: () => void): () => void {
 
 /** Whether there is text only this page has: the device had no room for it, or another tab wrote over it. */
 export const hasUnkeptText = (): boolean => [...shown].some(([key, text]) => text.trim() !== "" && !isTextKept(key, text));
-
-export function forgetUnsentTexts(): void {
-  for (const key of keysUnder(FIELD_TEXTS)) {
-    localStorage.removeItem(key);
-  }
-}

@@ -9,7 +9,7 @@ import { signIn } from "./sign-in.ts";
 
 /** What the app is allowed to lose of what was typed last. */
 const KEPT_WITHIN_MS = 1000;
-/** Longer than Chrome takes to write what a page put in localStorage first. */
+/** Longer than Chrome takes to write what a page put in localStorage first, which nothing on the page tells. */
 const ON_DISK_MS = 8000;
 
 const field = (page: Page) => page.getByLabel("적을 글");
@@ -40,8 +40,10 @@ test("공유한 글은 칸에 채워진 뒤에 크롬이 죽어도 남는다", a
 test("적기와 댓글에 치던 글은 멈추고 1초 뒤에 크롬이 죽어도 남는다", async ({ baseURL, user }, testInfo) => {
   const taskId = (await ask(own.page, "mutation", "tasks:create", { title: "우유" })) as string;
   await own.page.goto("/write");
+  await expect(field(own.page)).toBeEnabled();
   await field(own.page).pressSequentially("치던 글");
   await own.page.goto(`/tasks/${taskId}`);
+  await expect(comment(own.page)).toBeEnabled();
   await comment(own.page).pressSequentially("치던 댓글");
   await letPass(own.page, KEPT_WITHIN_MS);
 

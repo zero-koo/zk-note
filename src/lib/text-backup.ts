@@ -28,6 +28,7 @@ const COPY_MS = 500;
 /** By then localStorage is on disk without a text let go of. */
 const LET_GO_MS = 24 * 60 * 60 * 1000;
 
+const typedKeys = () => [FIELD_TEXTS, CHAT_TEXTS].flatMap(keysUnder);
 const stampNow = () => Number(localStorage.getItem(STAMP_KEY) ?? 0);
 const textNow = (key: string) => localStorage.getItem(key) ?? "";
 
@@ -114,7 +115,7 @@ export async function restoreTexts(): Promise<void> {
     }
     // A page that ended may not have copied its last change.
     const copies = new Map(rows.map(({ key, text }) => [key, text]));
-    for (const key of new Set([...copies.keys(), ...keysUnder(FIELD_TEXTS), ...keysUnder(CHAT_TEXTS)])) {
+    for (const key of new Set([...copies.keys(), ...typedKeys()])) {
       if (copies.get(key) !== textNow(key)) {
         changed.add(key);
       }
@@ -129,8 +130,11 @@ export async function restoreTexts(): Promise<void> {
   }
 }
 
-/** Deletes every copy, once localStorage has let go of the texts. Never rejects. */
-export async function forgetTextCopies(): Promise<void> {
+/** For a logout: localStorage has none at once, and what this returns waits for the copies to go. Never rejects. */
+export async function forgetTexts(): Promise<void> {
+  for (const key of typedKeys()) {
+    localStorage.removeItem(key);
+  }
   changed.clear();
   await store((tx) => void tx.objectStore(STORE).clear()).catch((error: unknown) =>
     console.error("쓰다 만 글의 사본을 지우지 못했습니다:", error),

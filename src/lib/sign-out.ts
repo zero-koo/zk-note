@@ -22,14 +22,13 @@
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
 import { dropTokens } from "./auth-tokens.ts";
-import { forgetChatPlace, forgetUnsent } from "./chat-place.ts";
+import { forgetChatPlace } from "./chat-place.ts";
 import { wipeDevice } from "./device.ts";
 import { endDueReminder } from "./due-reminder.ts";
 import { forgetRecentEmojis } from "./emoji/recent.ts";
 import { forgetGroupsOpen } from "./group-open.ts";
 import { reload } from "./reload.ts";
-import { forgetTextCopies } from "./text-backup.ts";
-import { forgetUnsentTexts } from "./unsent-text.ts";
+import { forgetTexts } from "./text-backup.ts";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3000;
@@ -47,10 +46,8 @@ export function forgetLastUser(): void {
 function dropSession(url: string): Promise<void> {
   dropTokens(url);
   forgetLastUser();
-  forgetUnsent();
-  forgetUnsentTexts();
   void endDueReminder();
-  return forgetTextCopies();
+  return forgetTexts();
 }
 
 /**

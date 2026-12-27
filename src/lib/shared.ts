@@ -26,14 +26,13 @@ export function textOf(shared: Shared): string {
   return says(named, url) ? named : [named, url].join("\n").trim();
 }
 
-/**
- * `text` after what is in the field already, which was not saved yet. Not again when it was the last to be added: the
- * app can end after that and before what was shared is let go of.
- */
-export function addedTo(written: string, text: string): string {
-  const before = written.trimEnd();
-  return `\n\n${before}`.endsWith(`\n\n${text}`) ? before : [before, text].filter((part) => part !== "").join("\n\n");
-}
+/** `text` after what is in the field already, which was not saved yet. */
+export const addedTo = (written: string, text: string): string =>
+  [written.trimEnd(), text].filter((part) => part !== "").join("\n\n");
+
+/** `addedTo`, unless `text` was the last to be added: the app can end after that and before what was shared is let go of. */
+export const addedOnce = (written: string, text: string): string =>
+  `\n\n${written.trimEnd()}`.endsWith(`\n\n${text}`) ? written : addedTo(written, text);
 
 function parsed(json: string): Shared {
   const { title, text, url } = JSON.parse(json) as Partial<Record<keyof Shared, unknown>>;

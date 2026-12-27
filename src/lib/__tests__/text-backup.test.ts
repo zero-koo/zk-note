@@ -1,8 +1,8 @@
 /** What localStorage lost of the texts being typed comes back, and nothing that was let go of does (zk-note#203). */
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
-import { copyTexts, forgetTextCopies, restoreTexts } from "../text-backup.ts";
-import { forgetUnsentTexts, isTextKept, keepText } from "../unsent-text.ts";
+import { copyTexts, forgetTexts, restoreTexts } from "../text-backup.ts";
+import { isTextKept, keepText } from "../unsent-text.ts";
 
 const [KEY, OTHER] = ["zk-note.unsent.u1.capture", "zk-note.unsent.u2.comment.t1"];
 
@@ -19,7 +19,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
-  await forgetTextCopies();
+  await forgetTexts();
 });
 
 it("gives back what was typed since, whoever's it is", async () => {
@@ -90,11 +90,26 @@ it("copies in another tab what this one let go of without bringing it back", asy
   expect(isTextKept(KEY, "")).toBe(true);
 });
 
+it("keeps the later of two copies when the earlier is written after it", async () => {
+  vi.resetModules();
+  const late = await import("../unsent-text.ts");
+  const { copyTexts: copyLate } = await import("../text-backup.ts");
+  late.keepText(KEY, "앞의 글");
+  const before = diskNow();
+  keepText(KEY, "뒤의 글");
+  await copyTexts();
+  // As the other tab saw localStorage before.
+  killedWith(before);
+  await copyLate();
+  killedWith([]);
+  await restoreTexts();
+  expect(isTextKept(KEY, "뒤의 글")).toBe(true);
+});
+
 it("gives back nothing after a logout", async () => {
   keepText(KEY, "쓰던 글");
   await copyTexts();
-  forgetUnsentTexts();
-  await forgetTextCopies();
+  await forgetTexts();
   killedWith([]);
   await restoreTexts();
   expect(isTextKept(KEY, "")).toBe(true);
