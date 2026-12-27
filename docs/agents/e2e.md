@@ -62,6 +62,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `FakeGoogle.start()`, `connectGoogle(page)` | 가짜 구글을 띄워 백엔드가 그것을 구글로 보게 하고(`stop()` 이 되돌린다), 설정에서 연결한다. 캘린더와 일정은 `calendars` 에 적고, `health` 로 고장 내고, `forgetTokens()` 로 연결을 푼다. 구글의 답은 `e2e/google-answers.ts` 에 있고 `convex/googleCalendar.test.ts` 도 쓴다. 이것도 백엔드의 환경변수를 바꾼다 |
 | `setBackendVariables(variables)` | 백엔드의 환경변수를 바꾼다. 환경변수는 실행 전체에 한 벌이다. 그래서 변수마다 그것을 바꾸는 파일 하나를 `e2e/variables.ts` 의 `SET_BY` 에 적고, 그 파일은 워커 하나로 차례로 돌린다. 다른 파일에서 바꾸면 실패한다 |
 | `callTool(token, name, args)` | 토큰을 든 에이전트처럼 MCP 도구를 부른다 |
+| `AndroidApp.of(context)` | 안드로이드 앱으로 연 것처럼 한다(`e2e/android-app.ts`). 그 뒤에 여는 페이지에 크롬이 하듯 통로를 건넨다. 앱에 남은 글은 `waiting`, 열려 있을 때 적기는 `save(page, 글)`, 「받았다」를 듣지 못하게 하기는 `isDeaf` 다. `{ name }` 을 주면 남의 앱이다 |
 | `PushService.start()` | 가짜 푸시 서비스를 띄운다. `serve(context)` 뒤에 여는 브라우저는 여기에 구독하고, 돌려준 것의 `pushed()` 가 백엔드가 보낸 것을 그 브라우저의 키로 풀어 준다. `deliver(page, text)` 는 그것을 서비스 워커에 건네고, `noticesOf(page)` 는 떠 있는 알림, `pressNotice(page)` 는 그것을 누른다. |
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |

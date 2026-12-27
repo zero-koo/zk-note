@@ -6,6 +6,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { newVapidKey } from "../convex/push.fixtures.test.ts";
+import { AndroidApp } from "./android-app.ts";
 import { Desktop } from "./desktop.ts";
 import { test as base } from "./fixtures.ts";
 import { untilInstalled } from "./host.ts";
@@ -247,6 +248,43 @@ test("서버가 로그인을 거절해 로그인 화면이 뜨면 구독을 지�
   await page.goto("/settings");
   await isOn(page);
   await expect(section(page).getByLabel("시각")).toHaveValue("07:30");
+});
+
+test("크롬에서 켠 알림이 안드로이드 앱에서 꺼지면 다시 켜라고 하고, 누르면 켜진다. 브라우저에서는 말하지 않는다", async ({
+  push,
+  context,
+  page,
+  user,
+}) => {
+  await push.serve(context);
+  await signIn(page, user);
+  await untilInstalled(page);
+  await turnOn(page);
+  const offer = page.getByText("앱으로 옮기면서 알림이 꺼졌습니다.");
+  // As Chrome does when the app is opened for the first time.
+  const forget = () =>
+    page.evaluate(() => {
+      localStorage.removeItem("test.permission");
+      localStorage.removeItem("test.subscribed-with");
+    });
+  await forget();
+  await page.reload();
+  await isOn(page);
+  await expect(section(page).getByRole("alert")).toBeVisible();
+  await expect(offer).toHaveCount(0);
+
+  await AndroidApp.of(context);
+  await page.reload();
+  await offer.getByRole("button", { name: "다시 켜기" }).click();
+  await expect(offer).toHaveCount(0);
+  await isOn(page);
+  expect(await isSubscribed(page)).toBe(true);
+
+  await forget();
+  await page.reload();
+  await offer.getByRole("button", { name: "그대로 두기" }).click();
+  await expect(offer).toHaveCount(0);
+  await expect(choice(page, "끔")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("막은 브라우저와 지원하지 않는 브라우저에서는 까닭을 알린다", async ({ push: _, page, user }) => {

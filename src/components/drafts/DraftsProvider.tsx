@@ -22,13 +22,13 @@ import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf, taskPageOf, withDa
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
 import { untilOnDisk } from "~/lib/kept-at-once.ts";
-import { keptCaptures } from "~/lib/kept-captures.ts";
 import { writeTyped } from "~/lib/leaving.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useStandIn, useWarmed } from "~/lib/query-cache.tsx";
 import { hasUnsubmitted } from "~/lib/reload.ts";
 import { untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
 import { uploadFile } from "~/lib/upload-file.ts";
+import { waitingCaptures } from "~/lib/waiting-captures.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { NoticeLine } from "../layout/ConnectionNotice.tsx";
@@ -199,8 +199,9 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         {children}
         <PutLeftFilesIn />
         <KeepUpKept />
-        {platform.capture ? <PutCapturesIn capture={platform.capture} name="빠른 캡처" /> : null}
-        <PutCapturesIn capture={keptCaptures} name="적은 글" />
+        {waitingCaptures(platform).map(({ from, name }) => (
+          <PutCapturesIn key={name} capture={from} name={name} />
+        ))}
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}

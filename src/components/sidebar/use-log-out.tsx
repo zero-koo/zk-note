@@ -2,12 +2,12 @@ import { useConvex } from "convex/react";
 import { type ReactElement, useState } from "react";
 import { useDrafts } from "~/components/drafts/drafts-context.ts";
 import { isAnyTabAttaching } from "~/lib/attaching.ts";
-import { keptCaptures } from "~/lib/kept-captures.ts";
 import { known } from "~/lib/known.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import type { Capture, WaitingCaptures } from "~/lib/platform/types.ts";
 import { hasUnsentEdits, untilSent } from "~/lib/session-client.ts";
 import { useSignOut } from "~/lib/sign-out.ts";
+import { waitingCaptures } from "~/lib/waiting-captures.ts";
 import { LogoutDialog, type Unsent } from "./LogoutDialog.tsx";
 
 interface Asked extends Unsent {
@@ -41,8 +41,7 @@ export function useLogOut(): { logOut: () => Promise<void>; dialog: ReactElement
     await untilSent(convex, hasEdits);
     drafts.captureHold.hold();
     // The edits last: a capture put in just before is one.
-    const sources = platform.capture ? [platform.capture, keptCaptures] : [keptCaptures];
-    const captures = (await Promise.all(sources.map(capturesFrom))).flat();
+    const captures = (await Promise.all(waitingCaptures(platform).map(({ from }) => capturesFrom(from)))).flat();
     const unsent = { captures, hasEdits: await hasEdits() };
     if (unsent.hasEdits || captures.length > 0) {
       setAsking(unsent);
