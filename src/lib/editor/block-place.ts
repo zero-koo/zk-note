@@ -68,10 +68,9 @@ export function handleRect(view: EditorView, row: Row): DOMRect | null {
     return null;
   }
   const inFront = (selector: string) => (isListItem ? element.querySelector<HTMLElement>(`:scope > ${selector}`) : null);
-  const front = inFront("div > .task-fold") ?? inFront("label");
-  const left = front
-    ? front.getBoundingClientRect().left
-    : element.getBoundingClientRect().left - (isListItem ? MARKER_PX : 0);
+  // A finger's fold button is at the other end of the line.
+  const front = [inFront("div > .task-fold"), inFront("label")].flatMap((part) => part?.getBoundingClientRect().left ?? []);
+  const left = front.length > 0 ? Math.min(...front) : element.getBoundingClientRect().left - (isListItem ? MARKER_PX : 0);
   const { top, height } = line.getBoundingClientRect();
   const lineHeight =
     row.node.type.isTextblock || isListItem ? Number.parseFloat(getComputedStyle(line).lineHeight) : Number.NaN;

@@ -27,6 +27,9 @@ export const SEGMENTS_PLACE = "flex basis-[440px] mobile:block mobile:basis-auto
 /** The new 태스크 line's box, and that of what stands in its place: the placeholder, and what an archived 프로젝트 says. */
 export const NEW_TASK_PLACE = "mb-[28px] h-[40px] shrink-0 rounded-lg border pointer-coarse:h-[44px]";
 
+/** The `NewTaskInput` above a list, its plus over the boxes of the rows. */
+export const NEW_TASK_LINE = `gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:not-pointer-coarse:pl-[44px] pointer-coarse:gap-[19px] pointer-coarse:pl-[15px] ${NEW_TASK_PLACE}`;
+
 export function Segments({
   tasks,
   total,

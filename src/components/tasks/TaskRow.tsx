@@ -139,6 +139,8 @@ export function TaskRow({
   /** What there is to ask before it goes to the 휴지통: how many 노트 have a checkbox for it, if that can be known. */
   const [confirming, setConfirming] = useState<{ notes: number | null } | null>(null);
   const done = isClosed(task.status);
+  /** A finger's row has no room to spare for the button of a detail not begun, which its ⋯ menu begins instead. */
+  const hasFold = Boolean(task.detail) || isOpen;
   const { isPicking } = picks;
   const isPicked = picks.isPicked(task);
   /** A finger held on the row has picked it, and its lift is no press. */
@@ -208,6 +210,12 @@ export function TaskRow({
         <Icon name="pencil" size={14} className="text-muted" />
         제목 고치기
       </DropdownMenuItem>
+      {hasFold ? null : (
+        <DropdownMenuItem onClick={onToggleOpen} className="not-pointer-coarse:hidden">
+          <Icon name="chevronDown" size={14} className="text-muted" />
+          상세 쓰기
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onClick={() => picks.toggle(task)} aria-keyshortcuts={ariaShortcut("pick")}>
         <Icon name="checks" size={14} className="text-muted" />
         고르기
@@ -244,7 +252,9 @@ export function TaskRow({
           {...pickHandlers}
           // An iPhone sends a click only to what listens for one itself.
           onClick={noop}
-          className="group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_minmax(64px,auto)_var(--end)_var(--end)] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] pointer-coarse:[--fold:36px] narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_var(--end)_var(--end)] pointer-coarse:narrow:py-[6px] pointer-coarse:select-none"
+          className={`group grid min-h-[40px] grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_minmax(64px,auto)_var(--end)_var(--end)] [grid-template-areas:'fold_box_title_source_due_open_menu'] items-center gap-x-[var(--gap)] gap-y-[2px] py-[6px] pr-[var(--edge)] pl-[calc(var(--edge)+var(--indent))] [--box:18px] [--edge:10px] [--end:22px] [--fold:20px] [--gap:10px] hover:bg-hover/40 pointer-coarse:min-h-[44px] pointer-coarse:[--box:36px] pointer-coarse:[--edge:4px] pointer-coarse:[--end:36px] narrow:grid-cols-[var(--fold)_var(--box)_minmax(0,1fr)_auto_var(--end)_var(--end)] narrow:[grid-template-areas:'fold_box_title_due_open_menu'_'._._source_source_source_source'] narrow:py-[8px] narrow:[--gap:8px] narrow:not-pointer-coarse:[--edge:12px] pointer-coarse:[--gap:8px] pointer-coarse:grid-cols-[var(--box)_minmax(0,1fr)_auto_minmax(64px,auto)_var(--fold)_var(--end)_var(--end)] pointer-coarse:[grid-template-areas:'box_title_source_due_fold_open_menu'] pointer-coarse:narrow:grid-cols-[var(--box)_minmax(0,1fr)_var(--fold)_var(--end)_var(--end)] pointer-coarse:narrow:[grid-template-areas:'box_title_fold_open_menu'_'._source_source_due_due'] pointer-coarse:narrow:py-[6px] pointer-coarse:select-none ${
+            hasFold ? "pointer-coarse:[--fold:36px]" : "pointer-coarse:[--fold:36px] pointer-coarse:narrow:[--fold:0px]"
+          }`}
         >
           {isPicking ? (
             <PickBox task={task} isPicked={isPicked} today={today} />
@@ -255,10 +265,10 @@ export function TaskRow({
               aria-label={`${task.title} 상세`}
               aria-expanded={isOpen}
               onClick={onToggleOpen}
-              className={`touch-target grid size-[20px] place-items-center justify-self-center rounded-sm hover:text-foreground narrow:row-start-1 ${FOCUS_RING} ${
-                task.detail || isOpen
-                  ? "text-subtle"
-                  : "text-subtle opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 pointer-coarse:opacity-100"
+              className={`touch-target grid size-[20px] place-items-center justify-self-center rounded-sm text-subtle hover:text-foreground [grid-area:fold] ${FOCUS_RING} ${
+                hasFold
+                  ? ""
+                  : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 mobile:opacity-100 pointer-coarse:hidden"
               }`}
             >
               <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={14} />
@@ -271,11 +281,15 @@ export function TaskRow({
               label={task.title}
               onPress={() => taskEdits.toggle(task)}
               lock={lock}
-              className="size-[18px] justify-self-center narrow:row-start-1"
+              className="size-[18px] justify-self-center [grid-area:box]"
             >
               <StatusBox status={task.status} />
             </CheckButton>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] pointer-coarse:gap-y-[6px] narrow:row-start-1 pointer-coarse:narrow:gap-y-[2px]">
+            <div
+              className={`flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[2px] [grid-area:title] pointer-coarse:gap-y-[6px] pointer-coarse:narrow:gap-y-[2px] ${
+                hasFold ? "" : "pointer-coarse:narrow:[grid-column-end:fold-end]"
+              }`}
+            >
               {depth > 0 && <span className="sr-only">하위 태스크</span>}
               {(task.number !== undefined || task.projectId !== undefined) && (
                 <Link
@@ -313,14 +327,14 @@ export function TaskRow({
               <Link
                 to="/notes/$noteId"
                 params={{ noteId: source.noteId }}
-                className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] narrow:max-w-[min(200px,100%)] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:justify-self-start pointer-coarse:narrow:col-end-4 pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
+                className={`touch-target flex h-[22px] max-w-[200px] pointer-coarse:max-w-[120px] narrow:max-w-[min(200px,100%)] min-w-0 items-center gap-[4px] rounded-sm bg-code-bg px-[6px] text-[12px] text-muted hover:text-foreground [grid-area:source] narrow:justify-self-start pointer-coarse:narrow:my-[11px] ${FOCUS_RING}`}
               >
                 <Icon name={source.daily ? "calendar" : "file"} size={14} className="text-subtle" />
                 <span className="truncate">{source.title}</span>
               </Link>
             ) : (
               <span
-                className={`px-[6px] text-[12px] text-subtle narrow:col-start-3 narrow:col-end-7 narrow:row-start-2 narrow:px-0 pointer-coarse:narrow:col-end-4 ${
+                className={`px-[6px] text-[12px] text-subtle [grid-area:source] narrow:px-0 ${
                   // As tall as the chip on its way.
                   source === undefined ? "h-[22px] pointer-coarse:narrow:my-[11px]" : ""
                 }`}
@@ -328,22 +342,24 @@ export function TaskRow({
                 {source === null && "노트 없음"}
               </span>
             )}
-            <span className="justify-self-end text-[12px] tabular-nums narrow:col-start-4 narrow:row-start-1 pointer-coarse:narrow:col-end-6 pointer-coarse:narrow:row-start-2 pointer-coarse:narrow:pr-[8px]">
+            <span className="justify-self-end text-[12px] tabular-nums [grid-area:due] pointer-coarse:narrow:pr-[8px]">
               <DueDate task={task} today={today} />
             </span>
             <Link
+              // Where a finger's row has no button for the detail.
+              data-lead=""
               to="/tasks/$taskId"
               params={{ taskId: task._id }}
               aria-label={`${task.title} 열기`}
               title="태스크 화면 열기"
-              className={`${ROW_MENU_TRIGGER} justify-self-center narrow:row-start-1 in-[[inert]]:invisible`}
+              className={`${ROW_MENU_TRIGGER} justify-self-center [grid-area:open] in-[[inert]]:invisible`}
             >
               <Icon name="arrowUpRight" size={14} />
             </Link>
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label={`${task.title} 메뉴`}
-                className={`${ROW_MENU_TRIGGER} justify-self-center narrow:row-start-1 in-[[inert]]:invisible`}
+                className={`${ROW_MENU_TRIGGER} justify-self-center [grid-area:menu] in-[[inert]]:invisible`}
               >
                 <Icon name="more" size={14} />
               </DropdownMenuTrigger>
@@ -361,7 +377,7 @@ export function TaskRow({
         onTrash={() => trash(task)}
       />
       {isOpen ? (
-        <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:not-pointer-coarse:ml-[calc(66px+var(--indent))] pointer-coarse:ml-[calc(92px+var(--indent))]">
+        <div className="mr-[10px] mb-[10px] ml-[calc(68px+var(--indent))] rounded-lg border bg-sidebar px-[14px] py-[12px] mobile:mr-[4px] mobile:not-pointer-coarse:ml-[calc(66px+var(--indent))] pointer-coarse:ml-[calc(48px+var(--indent))]">
           <TaskDetailEditor task={task} />
         </div>
       ) : null}
@@ -380,7 +396,7 @@ function picksRow({ target, currentTarget, metaKey, ctrlKey, shiftKey }: MouseEv
   return isPicking || (((IS_APPLE ? metaKey : ctrlKey) || shiftKey) && !isTextField(target) && !target.closest("a"));
 }
 
-/** Round, to be told from the box of the 상태 beside it. */
+/** Round, to be told from the box of the 상태 beside it. For a finger it takes the place of the ⋯, so that no text moves. */
 function PickBox({ task, isPicked, today }: { task: Task; isPicked: boolean; today: string }): ReactElement {
   const aboutId = useId();
   // The rest of the row, which would say it, is inert.
@@ -400,7 +416,7 @@ function PickBox({ task, isPicked, today }: { task: Task; isPicked: boolean; tod
         aria-checked={isPicked}
         aria-label={`${task.title} 고르기`}
         aria-describedby={aboutId}
-        className={`touch-target grid size-[20px] scroll-mb-[120px] place-items-center justify-self-center rounded-full narrow:row-start-1 ${FOCUS_RING}`}
+        className={`touch-target grid size-[20px] scroll-mb-[120px] place-items-center justify-self-center rounded-full [grid-area:fold] pointer-coarse:[grid-area:menu] ${FOCUS_RING}`}
       >
         <span
           className={`grid size-[18px] place-items-center rounded-full border-[1.5px] ${

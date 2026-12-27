@@ -27,6 +27,7 @@ import {
   CONTROLS,
   FilterChip,
   FoldedGroup,
+  NEW_TASK_LINE,
   NEW_TASK_PLACE,
   RowGroup,
   Segments,
@@ -261,7 +262,7 @@ function ProjectBody({
                 readsDue={true}
                 of={project._id}
                 onCreate={create}
-                className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
+                className={NEW_TASK_LINE}
               />
             ))}
           {shown}

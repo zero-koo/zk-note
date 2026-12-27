@@ -31,7 +31,7 @@ import {
   FilterChip,
   FoldedGroup,
   Group,
-  NEW_TASK_PLACE,
+  NEW_TASK_LINE,
   RowGroup,
   Segments,
 } from "./list-controls.tsx";
@@ -199,12 +199,7 @@ export function TaskList({ startsWith }: { startsWith?: Filters["due"] }): React
           <BlockerChip value={filters.blockers} onChange={(blockers) => setFilters((f) => ({ ...f, blockers }))} />
         </div>
       </div>
-      <NewTaskInput
-        field="task"
-        readsDue={true}
-        onCreate={create}
-        className={`gap-[12px] pr-[10px] pl-[42px] text-[14px] mobile:pr-[12px] mobile:pl-[44px] ${NEW_TASK_PLACE}`}
-      />
+      <NewTaskInput field="task" readsDue={true} onCreate={create} className={NEW_TASK_LINE} />
 
       {tasks.length === 0 ? (
         <p className="text-[14px] text-muted">아직 태스크가 없습니다. 여기 적거나 노트에 태스크를 쓰면 모입니다.</p>
