@@ -118,12 +118,12 @@ pub struct Shortcut {
 }
 
 impl Capture {
-    fn change(&self, app: &AppHandle, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
+    fn change(&self, dir: &Path, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
         let mut kept = self.0.lock().map_err(|e| e.to_string())?;
         let mut next = kept.clone();
         change(&mut next);
         if next != *kept {
-            write(&data_dir(app)?, &next)?;
+            write(dir, &next)?;
             *kept = next;
         }
         Ok(())
@@ -131,6 +131,17 @@ impl Capture {
 
     fn get<T>(&self, read: impl FnOnce(&Kept) -> T) -> Result<T, String> {
         Ok(read(&*self.0.lock().map_err(|e| e.to_string())?))
+    }
+
+    /// What waits for `user_id`, who is logged in. `tell` is called when it was another until now.
+    fn waiting(&self, dir: &Path, user_id: &str, tell: impl FnOnce()) -> Result<Vec<(String, String)>, String> {
+        let captures = dir.join("captures");
+        adopt(&captures, user_id)?;
+        if self.get(|kept| kept.owner.as_deref() != Some(user_id))? {
+            self.change(dir, |kept| kept.log_in(user_id))?;
+            tell();
+        }
+        list(&captures, user_id)
     }
 }
 
@@ -217,7 +228,7 @@ pub fn capture_set_shortcut(
     keys: Option<String>,
 ) -> Result<Option<Problem>, String> {
     let problem = problem_of(keys.as_deref());
-    let kept = if problem.is_none() { capture.change(&app, |kept| kept.shortcut = keys) } else { Ok(()) };
+    let kept = if problem.is_none() { capture.change(&data_dir(&app)?, |kept| kept.shortcut = keys) } else { Ok(()) };
     take_up_shortcut(&app)?;
     kept.map(|()| problem)
 }
@@ -245,7 +256,7 @@ pub fn capture_keep_unsaved(
     writer: Option<String>,
     unsaved: Unsaved,
 ) -> Result<(), String> {
-    capture.change(&app, |kept| kept.keep_unsaved(writer, unsaved))
+    capture.change(&data_dir(&app)?, |kept| kept.keep_unsaved(writer, unsaved))
 }
 
 /// Puts `value` on disk under `id`, and closes the window once it is there.
@@ -259,7 +270,7 @@ pub fn capture_save(
 ) -> Result<(), String> {
     let writer = capture.get(|kept| kept.owner_of(writer))?;
     put(&captures_dir(&app)?, &writer, &id, DRAFT, value)?;
-    if let Err(e) = capture.change(&app, |kept| kept.clear_unsaved_text(&writer)) {
+    if let Err(e) = capture.change(&data_dir(&app)?, |kept| kept.clear_unsaved_text(&writer)) {
         eprintln!("capture: what was saved is kept as unsaved too: {e}");
     }
     panel::close();
@@ -282,16 +293,12 @@ pub fn captures_waiting(
     capture: State<'_, Capture>,
     user_id: String,
 ) -> Result<Vec<(String, String)>, String> {
-    let dir = captures_dir(&app)?;
-    adopt(&dir, &user_id)?;
-    if capture.get(|kept| kept.owner.as_ref() != Some(&user_id))? {
-        capture.change(&app, |kept| kept.log_in(&user_id))?;
+    capture.waiting(&data_dir(&app)?, &user_id, || {
         // Its page may show what the one before was writing.
         if let Err(e) = app.emit_to(LABEL, OWNER_EVENT, ()) {
             eprintln!("capture: the page does not know who logged in: {e}");
         }
-    }
-    list(&dir, &user_id)
+    })
 }
 
 #[tauri::command]
@@ -376,6 +383,34 @@ mod tests {
         kept.log_in("u1");
         kept.keep_unsaved(None, unsaved("우유"));
         assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
+    }
+
+    /// Has nothing more written to `capture.json` in `dir`, as with the disk full.
+    fn refuse_writes(dir: &Path) {
+        fs::create_dir_all(dir.join("capture.json.tmp")).unwrap();
+    }
+
+    fn unsaved_text(capture: &Capture) -> Option<String> {
+        capture.get(|kept| kept.unsaved().map(|unsaved| unsaved.text.clone())).unwrap()
+    }
+
+    #[test]
+    fn with_no_room_on_the_disk_the_next_to_log_in_does_not_see_what_the_one_before_was_writing() {
+        let dir = temp("full");
+        let capture = Capture::default();
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        capture.change(&dir, |kept| kept.keep_unsaved(Some("u1".into()), unsaved("우유"))).unwrap();
+        put(&dir.join("captures"), "u2", "c1", DRAFT, "빵").unwrap();
+        refuse_writes(&dir);
+
+        let mut seen_when_told = None;
+        let waiting = capture.waiting(&dir, "u2", || seen_when_told = Some(unsaved_text(&capture)));
+        assert_eq!(seen_when_told, Some(None));
+        assert_eq!(waiting.unwrap(), [("c1".to_owned(), "빵".to_owned())]);
+
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        assert_eq!(unsaved_text(&capture).as_deref(), Some("우유"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
