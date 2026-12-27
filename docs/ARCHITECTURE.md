@@ -679,6 +679,8 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 다른 앱에서 공유했고 적기에 아직 없는 글 (`src/lib/shared.ts`) | Cache Storage `zk-note-shared` (ADR-0056) | 적기로 옮겨 디스크에 적히면 지운다 |
 | 적기에서 저장했고 아직 넣지 않은 글 (`src/lib/kept-captures.ts`) | IndexedDB `zk-note-captures`, 하나씩 (ADR-0056) | 노트나 태스크에 넣거나, 로그아웃할 때 버리면 지운다 |
 | 안드로이드의 작은 창에서 저장했고 아직 넣지 않은 글 (ADR-0057) | 앱의 파일. 웹은 받은 글의 id 만 IndexedDB `zk-note-android-captures` 에 둔다 | 앱은 웹이 받았다고 답하거나, 로그아웃할 때 버리면 지운다. id 는 지우지 않는다 |
+| 로그인 값 (라이브러리, `src/lib/auth-tokens.ts`) | `localStorage` (ADR-0007) | 로그아웃하거나 세션이 끝나면 지운다 |
+| 위 줄의 사본 (`src/lib/login-copy.ts`) | 웹: IndexedDB `zk-note-login` (ADR-0058) | 함께 지우고 번호만 남긴다 |
 | 마감 알림을 켰는지와 시각 (`src/lib/due-reminder.ts`) | `localStorage` (ADR-0048) | 끄거나 로그아웃하면 지운다. 세션이 만료되기만 하면 남는다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 

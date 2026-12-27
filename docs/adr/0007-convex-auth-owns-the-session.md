@@ -111,6 +111,7 @@ Google Identity Services 가 주는 ID 토큰은 유효기간이 한 시간이�
   그대로 들고 있어서 다시 로그인해도 클라이언트에 알리지 않았다. 그래서 `ConvexReactClient` 를 이은 `SessionClient` 가
   라이브러리의 말만 따른다. 두 패키지를 올릴 때 `auth-recovery.test.tsx` 와 `pnpm e2e` 로 확인한다. 토큰을 지우는 공개 함수가 없어
   `sign-out.ts` 는 라이브러리의 localStorage 키 이름을 그대로 쓴다. `e2e/sign-in.ts` 도 그렇다.
+- **크롬이 죽으면 `localStorage` 의 토큰이 옛것으로 돌아간다** (2026-12-27, zk-note#205). 웹은 IndexedDB 에 사본을 둔다(ADR-0058).
 - **정정** (2026-12-23, zk-note#24): 위에서 공개 함수로 적은 `auth:store` 는 내부 함수다. 배포의 관리자 키가 있어야 부를 수
   있고, 브라우저 테스트는 로컬 백엔드의 관리자 키로 이 함수를 불러 로그인한다(`docs/agents/e2e.md`).
 

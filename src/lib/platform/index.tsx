@@ -41,7 +41,7 @@ let _pending: Promise<PlatformAdapter> | null = null;
 // Runtime detection
 // ---------------------------------------------------------------------------
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   // Three markers, any of which means we are inside a Tauri WebView:
   //   - `globalThis.isTauri` — what the official isTauri() helper in
   //     @tauri-apps/api/core checks. Inlined rather than imported so the web

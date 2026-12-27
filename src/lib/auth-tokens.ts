@@ -3,16 +3,20 @@
  * `signOut`, nor to say whose they are, so this repeats how it names them.
  */
 
-const key = (kind: "JWT" | "RefreshToken", url: string) => `__convexAuth${kind}_${url.replace(/[^a-zA-Z0-9]/gu, "")}`;
+export const tokenKey = (kind: "JWT" | "RefreshToken", url: string): string =>
+  `__convexAuth${kind}_${url.replace(/[^a-zA-Z0-9]/gu, "")}`;
+
+/** There from when a logout begins until the app has started again (sign-out.ts). */
+export const SIGNING_OUT_KEY = "zk-note.signing-out";
 
 export function dropTokens(url: string): void {
-  localStorage.removeItem(key("JWT", url));
-  localStorage.removeItem(key("RefreshToken", url));
+  localStorage.removeItem(tokenKey("JWT", url));
+  localStorage.removeItem(tokenKey("RefreshToken", url));
 }
 
 /** The 사용자 and session the stored token is for, or null without one. The server has not vouched for it. */
 export function storedSession(url: string): string | null {
-  const token = localStorage.getItem(key("JWT", url));
+  const token = localStorage.getItem(tokenKey("JWT", url));
   if (token === null) {
     return null;
   }

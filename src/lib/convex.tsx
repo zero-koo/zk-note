@@ -9,7 +9,8 @@
  *
  * AUTH (ADR-0007): this mounts `ConvexAuthProvider`, which wraps Convex's own
  * `ConvexProviderWithAuth` and additionally owns the token lifecycle — it
- * stores the access/refresh token pair in `localStorage`, renews it before it
+ * stores the access/refresh token pair in `localStorage` (login-copy.ts has a
+ * second copy of it in a browser), renews it before it
  * expires, and consumes the `?code=` the OAuth redirect leaves in the URL on
  * the load right after sign-in. Downgrading this back to the plain
  * `ConvexProvider` would leave `ctx.auth.getUserIdentity()` null forever and
@@ -20,9 +21,11 @@
  * missing/invalid deployment URL.
  */
 
-import { ConvexAuthProvider } from "@convex-dev/auth/react";
+import { ConvexAuthProvider, type TokenStorage } from "@convex-dev/auth/react";
 import type { ConvexReactClient } from "convex/react";
 import type { ReactElement, ReactNode } from "react";
+import { loginStorage } from "./login-copy.ts";
+import { isTauri } from "./platform/index.tsx";
 import { createWebSocketForScreen, reconnectOnReturn } from "./return-to-screen.ts";
 import { SessionClient } from "./session-client.ts";
 import { finishSignOut, followSignOut } from "./sign-out.ts";
@@ -36,6 +39,8 @@ import { finishSignOut, followSignOut } from "./sign-out.ts";
  * it always comes from `import.meta.env`, which is constant per build.
  */
 let _client: ConvexReactClient | null = null;
+/** Where the auth library keeps the tokens. In the desktop app its own choice, localStorage (ADR-0007). */
+let _storage: TokenStorage | undefined;
 
 function getOrCreateClient(url: string): ConvexReactClient {
   if (_client === null) {
@@ -47,6 +52,7 @@ function getOrCreateClient(url: string): ConvexReactClient {
     followSignOut();
     const client = new SessionClient(url, { webSocketConstructor: createWebSocketForScreen() });
     reconnectOnReturn(client);
+    _storage = isTauri() ? undefined : loginStorage(url);
     _client = client;
   }
   return _client;
@@ -94,5 +100,9 @@ export function ConvexClientProvider({ children }: ConvexClientProviderProps): R
     );
   }
 
-  return <ConvexAuthProvider client={client}>{children}</ConvexAuthProvider>;
+  return (
+    <ConvexAuthProvider client={client} storage={_storage}>
+      {children}
+    </ConvexAuthProvider>
+  );
 }

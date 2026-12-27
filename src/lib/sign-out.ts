@@ -21,16 +21,16 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvex } from "convex/react";
-import { dropTokens } from "./auth-tokens.ts";
+import { dropTokens, SIGNING_OUT_KEY } from "./auth-tokens.ts";
 import { forgetChatPlace } from "./chat-place.ts";
 import { wipeDevice } from "./device.ts";
 import { endDueReminder } from "./due-reminder.ts";
 import { forgetRecentEmojis } from "./emoji/recent.ts";
 import { forgetGroupsOpen } from "./group-open.ts";
+import { forgetLogin } from "./login-copy.ts";
 import { reload } from "./reload.ts";
 import { forgetTexts, nextStamp } from "./text-backup.ts";
 
-const SIGNING_OUT_KEY = "zk-note.signing-out";
 const WAIT_MS = 3000;
 
 const atMost = (work: Promise<unknown>) => Promise.race([work, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
@@ -42,12 +42,12 @@ export function forgetLastUser(): void {
   forgetGroupsOpen();
 }
 
-/** At once, but for the copies of what was typed, which the answer waits for. */
-function dropSession(url: string, stamp: number): Promise<void> {
+/** At once, but for the copies in IndexedDB, which the answer waits for. */
+async function dropSession(url: string, stamp: number): Promise<void> {
   dropTokens(url);
   forgetLastUser();
   void endDueReminder();
-  return forgetTexts(stamp);
+  await Promise.all([forgetLogin(url, stamp), forgetTexts(stamp)]);
 }
 
 /**
