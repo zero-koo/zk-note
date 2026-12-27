@@ -2,6 +2,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { finger } from "./finger.ts";
 import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
 import { letPass } from "./pause.ts";
@@ -37,18 +38,11 @@ const frameOf = async (page: Page) => ({ above: await boxOf(page.getByRole("bann
 test.describe("손가락으로", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } });
 
-  /** Drags up from the middle of the screen. */
   async function dragUp(page: Page): Promise<void> {
     const { width, height } = page.viewportSize()!;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.synthesizeScrollGesture", {
-      x: width / 2,
-      y: height / 2,
-      yDistance: -2500,
-      speed: 8000,
-      gestureSourceType: "touch",
-    });
-    await cdp.detach();
+    const held = await finger(page, { x: width / 2, y: height * 0.8 });
+    await held.moveTo({ x: width / 2, y: height * 0.15 });
+    await held.lift();
   }
 
   test("하위 태스크가 많은 화면을 끝까지 내려도 화면 틀은 제자리고 끝이 다 보인다", async ({ page, user }) => {
@@ -71,7 +65,7 @@ test.describe("손가락으로", () => {
             await dragUp(page);
             const main = (await page.getByRole("main").boundingBox())!;
             expect(main.y + main.height).toBeLessThanOrEqual(foot + 1);
-          }).toPass();
+          }).toPass({ intervals: [100] });
           await dragUp(page);
           await expect.poll(() => frameOf(page)).toEqual(frame);
         });

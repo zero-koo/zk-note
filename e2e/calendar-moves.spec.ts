@@ -2,6 +2,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { allSent, drafts } from "./device-cache.ts";
+import { finger } from "./finger.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import { ask } from "./notes.ts";
@@ -190,24 +191,6 @@ test.describe("터치", () => {
     await page.setViewportSize({ width: 390, height: 844 });
   });
 
-  /** A finger on the screen, as the browser hears of one: it scrolls unless the page keeps it from that. */
-  async function finger(page: Page, on: Locator) {
-    const client = await page.context().newCDPSession(page);
-    let at = await middle(on);
-    const send = (type: string, touchPoints: { x: number; y: number }[]) =>
-      client.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints });
-    await send("touchStart", [at]);
-    return {
-      moveTo: async (to: { x: number; y: number }) => {
-        const from = at;
-        for (let step = 1; step <= 8; step += 1) {
-          at = { x: from.x + ((to.x - from.x) * step) / 8, y: from.y + ((to.y - from.y) * step) / 8 };
-          await send("touchMove", [at]);
-        }
-      },
-      lift: () => send("touchEnd", []),
-    };
-  }
   const scrolled = (page: Page) =>
     page.locator('[data-scroll-restoration-id="screen"]').evaluate((screen) => screen.scrollTop);
   const untilSheetIsUp = (page: Page) =>
@@ -223,7 +206,7 @@ test.describe("터치", () => {
     await cell(page, "2031-05-14").tap();
     await expect(moveButton(page, "보고")).toBeEnabled();
     await untilSheetIsUp(page);
-    const touch = await finger(page, row(page, "보고"));
+    const touch = await finger(page, await middle(row(page, "보고")));
     await expect(held(page)).toBeVisible();
     await touch.moveTo(await middle(cell(page, "2031-05-28")));
     await touch.lift();
@@ -245,7 +228,7 @@ test.describe("터치", () => {
     await expect(moveButton(page, "보고")).toBeEnabled();
     await untilSheetIsUp(page);
     const at = await middle(row(page, "보고"));
-    const touch = await finger(page, row(page, "보고"));
+    const touch = await finger(page, await middle(row(page, "보고")));
     await expect(held(page)).toBeVisible();
     await touch.moveTo({ x: at.x + 2, y: at.y + 2 });
     const behind = await page.evaluate(
@@ -267,7 +250,7 @@ test.describe("터치", () => {
     const from = line(page, "2031-05-13", "할 일 10");
 
     const { x, y } = await middle(from);
-    const swipe = await finger(page, from);
+    const swipe = await finger(page, await middle(from));
     await swipe.moveTo({ x, y: y - 250 });
     await swipe.lift();
     await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
@@ -276,7 +259,7 @@ test.describe("터치", () => {
     expect(await drafts(page)).toEqual([]);
 
     const before = await scrolled(page);
-    const touch = await finger(page, from);
+    const touch = await finger(page, await middle(from));
     await expect(held(page)).toBeVisible();
     await touch.moveTo(await middle(cell(page, "2031-05-15")));
     expect(await scrolled(page)).toBe(before);
