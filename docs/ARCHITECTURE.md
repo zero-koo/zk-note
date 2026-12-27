@@ -676,6 +676,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣거나, 로그아웃할 때 버리면 지운다 |
 | 다른 앱에서 공유했고 적기에 아직 없는 글 (`src/lib/shared.ts`) | Cache Storage `zk-note-shared` (ADR-0056) | 적기로 옮기면 지운다 |
 | 적기에서 저장했고 아직 넣지 않은 글 (`src/lib/kept-captures.ts`) | IndexedDB `zk-note-captures`, 하나씩 (ADR-0056) | 노트나 태스크에 넣거나, 로그아웃할 때 버리면 지운다 |
+| 안드로이드의 작은 창에서 저장했고 아직 넣지 않은 글 (ADR-0057) | 앱의 파일. 웹은 받은 글의 id 만 IndexedDB `zk-note-android-captures` 에 둔다 | 앱은 웹이 받았다고 답하거나, 로그아웃할 때 버리면 지운다. id 는 지우지 않는다 |
 | 마감 알림을 켰는지와 시각 (`src/lib/due-reminder.ts`) | `localStorage` (ADR-0048) | 끄거나 로그아웃하면 지운다. 세션이 만료되기만 하면 남는다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
@@ -771,7 +772,7 @@ TipTap (ProseMirror JSON)
 11. ~~**노트 source of truth (A 마크다운 vs B `prosemirror-sync`)**~~ → **해결됨 (2026-08-14, ADR-0003)**: A 채택. 왕복 손실 0건 실측, B의 오프라인 미지원 제약이 로드맵과 충돌. 스키마·검색·Export는 현 설계 유지
 8. ~~**Tauri 자동 업데이트 호스팅**~~ → **해결됨 (2026-08-15, ADR-0006)**: **GitHub Releases**. 아티팩트와 manifest 가 같은 릴리스에 함께 올라가 둘이 어긋날 여지가 구조적으로 없는 것이 결정적. 엔드포인트는 버전 무관 고정 URL `releases/latest/download/latest.json`, 릴리스는 `main` 의 CI 가 통과하면 GitHub Actions 가 만든다(2026-12-25. 그 전에는 `v*` 태그 push). Convex Storage 는 채널을 앱 백엔드에 묶어 "독립 인프라" 전제가 깨져 기각
 9. **데스크탑 코드 서명**: macOS 공증 / Windows 코드 서명 적용 시점 (개인 사용 단계에서는 생략) — **자가 업데이트만 놓고 보면 공증 없이 동작함이 실측됐다 (2026-08-15, ADR-0006).** updater 가 Rust 파일 I/O 로 번들을 써 quarantine 이 붙지 않아 Gatekeeper 를 구조적으로 지나간다. **다만 브라우저로 받는 첫 설치는 막힌다** — quarantine 이 붙은 미공증 앱은 실행되지 않고 macOS 가 휴지통으로 옮기며, ad-hoc 재서명으로도 풀리지 않는다. 현재는 터미널 설치(`tar` 추출)로 우회 중이며, 이 우회를 그만두고 싶어지는 시점이 곧 공증 도입 시점이다
-10. **모바일 PWA 한계** → **잠정 결론 (2026-12-22, `zk-note#6`)**: PWA 를 유지하고 Tauri 모바일은 만들지 않는다. 시뮬레이터와 에뮬레이터에서 설치와 가짜 로그인 서버와의 왕복이 됐다. 설치와 오프라인 실행은 만들었다(2026-12-24, ADR-0031). 찾은 문제는 대부분 Tauri 로 옮겨도 남을 것으로 본다. PWA 로는 iOS 공유 받기, 위젯, 예약 알림이 안 된다. 실제 로그인 완료를 포함한 iPad 와 Galaxy Fold 실기기 확인이 끝나면 확정한다. 확인 목록과 추천을 뒤집을 조건은 `docs/research/mobile-pwa-or-tauri.md`. 위젯이 필요해진 안드로이드는 웹 앱을 감싸는 TWA 로 만들자는 초안이 있다(2026-12-27, ADR-0057, `docs/research/android-twa.md`)
+10. **모바일 PWA 한계** → **잠정 결론 (2026-12-22, `zk-note#6`)**: PWA 를 유지하고 Tauri 모바일은 만들지 않는다. 시뮬레이터와 에뮬레이터에서 설치와 가짜 로그인 서버와의 왕복이 됐다. 설치와 오프라인 실행은 만들었다(2026-12-24, ADR-0031). 찾은 문제는 대부분 Tauri 로 옮겨도 남을 것으로 본다. PWA 로는 iOS 공유 받기, 위젯, 예약 알림이 안 된다. 실제 로그인 완료를 포함한 iPad 와 Galaxy Fold 실기기 확인이 끝나면 확정한다. 확인 목록과 추천을 뒤집을 조건은 `docs/research/mobile-pwa-or-tauri.md`. 위젯이 필요해진 안드로이드는 웹 앱을 감싸는 TWA 로 만든다(2026-12-27, ADR-0057, `docs/research/android-twa.md`)
 12. ~~**인증 방식 (A 커스텀 users 테이블 vs B `@convex-dev/auth`)**~~ → **해결됨 (2026-08-16, ADR-0007)**: **B 채택.** 브라우저가 들고 있는 Google ID 토큰은 한 시간짜리이고 갱신 수단이 없어 A 로는 세션이 유지되지 않으며, 제대로 고치는 방법이 곧 이 라이브러리를 손으로 짓는 것이었던 점이 결정적. `users.tokenIdentifier`·`by_token`·`upsertUser` 가 사라지고 신원 해석은 `convex/owner.ts` 하나에 남는다
 13. **부트 게이트 공통화** → **닫힘 (2026-08-16, ADR-0008)**: ADR-0005 가 예고한 셋째 게이트(인증)가 실물이 됐고, 셋을 나란히 본 결론은 **합치지 않는다**. 판단 기준이 개수에서 모양으로 바뀌었다 — 넷째가 생기는 것 자체는 신호가 아니다
 

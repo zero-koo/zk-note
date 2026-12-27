@@ -1,14 +1,15 @@
 /** 마감 알림 (ADR-0048): whether this device tells of the 태스크 that are due, when, and how much it says. */
-import { type ReactElement, type ReactNode, useCallback, useEffect, useEffectEvent, useId, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import { type EditLockProps, useEditLock } from "~/lib/connection.tsx";
 import { useDueReminder } from "~/lib/due-reminder.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
-import type { NoticePermission, Notices } from "~/lib/platform/types.ts";
+import type { Notices } from "~/lib/platform/types.ts";
 import { useQueryResult } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { DEFAULT_TIME, nextAt } from "../../../convex/dueReminder.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
 import { FOCUS_RING } from "../layout/ui.ts";
+import { useNoticePermission } from "../reminders/use-notice-permission.ts";
 import { type Choice, type Refusal, useReminderSwitch } from "../reminders/use-reminder-switch.ts";
 import { Steps } from "./Steps.tsx";
 
@@ -72,25 +73,6 @@ function Pushed({ notices }: { notices: Notices }): ReactElement {
   );
 }
 
-function usePermission(notices: Notices): { permission: NoticePermission | undefined; readAgain: () => Promise<void> } {
-  const [permission, setPermission] = useState<NoticePermission>();
-  const readAgain = useCallback(async () => {
-    try {
-      setPermission(await notices.permission());
-    } catch (error) {
-      console.error("알림 권한을 읽지 못했습니다:", error);
-    }
-  }, [notices]);
-  useEffect(() => {
-    void readAgain();
-    // It is changed outside the app.
-    const comeBack = () => void readAgain();
-    window.addEventListener("focus", comeBack);
-    return () => window.removeEventListener("focus", comeBack);
-  }, [readAgain]);
-  return { permission, readAgain };
-}
-
 function Settings({
   notices,
   lock: serverLock = {},
@@ -104,7 +86,7 @@ function Settings({
 }): ReactElement {
   const { userId } = useDrafts();
   const reminder = useDueReminder(userId);
-  const { permission, readAgain } = usePermission(notices);
+  const { permission, readAgain } = useNoticePermission(notices);
   const { turnOn, turnOff } = useReminderSwitch(notices);
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

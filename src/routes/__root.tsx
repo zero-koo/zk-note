@@ -9,8 +9,10 @@ import { TakeShared } from "~/components/drafts/TakeShared.tsx";
 import { AppShell } from "~/components/layout/AppShell.tsx";
 import { BootLoading, LoadingStatus } from "~/components/layout/loading.tsx";
 import { KeepDueReminder } from "~/components/reminders/KeepDueReminder.tsx";
+import { TellAgain } from "~/components/reminders/TellAgain.tsx";
 import { UpdatePrompt } from "~/components/UpdatePrompt.tsx";
 import { UpdatesProvider } from "~/components/updates.tsx";
+import { KEEP_ANDROID_PORT } from "~/lib/android-app.ts";
 import { APPLY_APPEARANCE } from "~/lib/appearance.ts";
 import { ConvexClientProvider } from "~/lib/convex.tsx";
 import { PlatformProvider, usePlatform } from "~/lib/platform/index.tsx";
@@ -47,7 +49,7 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2", sizes: "180x180" },
       ...STARTUP_IMAGES.map(({ href, media }) => ({ rel: "apple-touch-startup-image", href, media })),
     ],
-    scripts: [{ children: APPLY_APPEARANCE }],
+    scripts: [{ children: APPLY_APPEARANCE }, { children: KEEP_ANDROID_PORT }],
   }),
   component: RootLayout,
 });
@@ -90,6 +92,7 @@ function Page() {
             <ReloadGuard />
             <ForgetGoogle />
             <KeepDueReminder />
+            <TellAgain />
             <TakeShared />
             <AppShell>
               <Outlet />

@@ -3,7 +3,7 @@
 import type { Editor } from "@tiptap/core";
 import type { DocNode } from "../../convex/noteDoc.ts";
 import type { NewTaskValues } from "./drafts/edits.ts";
-import type { DueInTitle } from "./due-in-title.ts";
+import { type DueInTitle, dueIn } from "./due-in-title.ts";
 import { localDate } from "./local-date.ts";
 import type { Capture, CaptureTarget } from "./platform/types.ts";
 
@@ -46,9 +46,22 @@ export const isTooLong = (text: string): boolean => new Blob([JSON.stringify(par
 /** What is kept to be put in. `due` is what the title said, which it then is without. */
 export function captureOf(id: string, { text, to, due }: { text: string; to: CaptureTarget; due?: DueInTitle }): Capture {
   const at = new Date();
-  const { title, from } = titleIn(text);
-  const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate, dueTime: due.dueTime };
-  return { id, text, to, date: localDate(at), at: at.getTime(), ...said };
+  return withDue({ id, text, to, date: localDate(at), at: at.getTime() }, due);
+}
+
+function withDue(capture: Capture, due: DueInTitle | undefined): Capture {
+  if (due === undefined) {
+    return capture;
+  }
+  const { title, from } = titleIn(capture.text);
+  const text = due.title + capture.text.slice(from + title.length);
+  return { ...capture, text, dueDate: due.dueDate, dueTime: due.dueTime };
+}
+
+/** `capture` with the 기한 its title said on the day it was written, from a window that does not read any. */
+export function withDueSaid(capture: Capture): Capture {
+  const source = dueSourceIn(capture.text, capture.to);
+  return withDue(capture, source === null ? undefined : dueIn(source, capture.date));
 }
 
 const isEmptyLine = (block?: DocNode) => block?.type === "paragraph" && !block.content?.length;
