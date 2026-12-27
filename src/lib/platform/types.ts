@@ -120,6 +120,13 @@ export interface WaitingCaptures {
   onChanged: (listener: () => void) => () => void;
 }
 
+/** What the 빠른 캡처 is to show, and whose what is written there from then on is. */
+export interface KeptUnsaved {
+  /** Null where nobody ever logged in, or it could not be read: it is of whoever is logged in when it is kept. */
+  writer: string | null;
+  unsaved: UnsavedCapture | null;
+}
+
 /**
  * 빠른 캡처 (ADR-0045): a small window over any app, opened by a shortcut. It
  * only keeps what is written on this device. The main window puts that into
@@ -138,10 +145,11 @@ export interface QuickCapture extends WaitingCaptures {
   resumeShortcut: () => Promise<void>;
 
   /** For the window itself. What this 사용자 wrote there and has not saved, with where the last one went. */
-  unsaved: () => Promise<UnsavedCapture | null>;
-  keepUnsaved: (unsaved: UnsavedCapture) => Promise<void>;
+  unsaved: () => Promise<KeptUnsaved>;
+  /** `writer` as `unsaved` last said: another 사용자 may have logged in since, whose this is not. */
+  keepUnsaved: (writer: KeptUnsaved["writer"], unsaved: UnsavedCapture) => Promise<void>;
   /** Closes the window once `capture` is on this device, and leaves no text in `unsaved`. */
-  save: (capture: Capture) => Promise<void>;
+  save: (writer: KeptUnsaved["writer"], capture: Capture) => Promise<void>;
   close: () => Promise<void>;
   onOpened: (listener: () => void) => () => void;
   /** Another 사용자 logged in, whose `unsaved` is another. */

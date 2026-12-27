@@ -46,6 +46,7 @@ export class Desktop {
   #download = Promise.resolve();
   #filePut = Promise.resolve();
   #unsavedRead = Promise.resolve();
+  #unsavedKept = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
   /** Whether it has said so (src-tauri/src/quit.rs). */
@@ -194,6 +195,13 @@ export class Desktop {
     return resolve;
   }
 
+  /** What is being written in the 빠른 캡처 is kept, and until the returned function is called the page is not told so. */
+  slowKeeping(): () => void {
+    const { promise, resolve } = gate();
+    this.#unsavedKept = promise;
+    return resolve;
+  }
+
   /** The edits not sent yet, in the app's own directory. Without the real ids of things made here, which stay. */
   get drafts(): string[] {
     return [...this.#drafts].filter(([key]) => !key.includes("/made-")).map(([, value]) => value);
@@ -254,19 +262,27 @@ export class Desktop {
       case "capture_resume_shortcut":
         return { value: null };
       case "capture_unsaved": {
-        const unsaved = this.unsavedCapture ?? null;
+        const showing = {
+          writer: this.#captureOwner === "nobody" ? null : this.#captureOwner,
+          unsaved: this.unsavedCapture ?? null,
+        };
         await this.#unsavedRead;
-        return { value: unsaved };
+        return { value: showing };
       }
       case "capture_keep_unsaved":
-        this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
+        this.#unsavedCaptures.set(args.writer ?? this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
+        await this.#unsavedKept;
         return { value: null };
       case "capture_save":
         if (this.refusesCapture) {
           return { error: "No space left on device" };
         }
-        this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
-        this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to, asTyped: [] });
+        this.#captures.set(`${args.writer ?? this.#captureOwner}/${args.id}`, args.value);
+        this.#unsavedCaptures.set(args.writer ?? this.#captureOwner, {
+          text: "",
+          to: JSON.parse(args.value).to,
+          asTyped: [],
+        });
         this.captureCloses += 1;
         await this.emit(SAVED_EVENT);
         return { value: null };
@@ -280,6 +296,11 @@ export class Desktop {
         }
         if (this.#captureOwner !== userId) {
           this.#captureOwner = userId;
+          const nobodys = this.#unsavedCaptures.get("nobody");
+          this.#unsavedCaptures.delete("nobody");
+          if (nobodys !== undefined && !this.#unsavedCaptures.has(userId)) {
+            this.#unsavedCaptures.set(userId, nobodys);
+          }
           await this.emit(OWNER_EVENT);
         }
         return { value: mine(this.#captures.keys()).map((path) => [nameOf(path), this.#captures.get(path)]) };
