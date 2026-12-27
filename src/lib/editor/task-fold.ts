@@ -2,7 +2,7 @@
  * Folding a 태스크's detail under its checkbox in a 노트 (issue #12,
  * ADR-0013). Whether a detail is folded belongs to the 태스크, like its
  * title, so every view of it folds together. This extension only draws it:
- * a button before each checkbox's line, and the detail hidden while folded.
+ * a button beside each checkbox's line, and the detail hidden while folded.
  * The screen feeds in which 태스크 are folded (`showFolded`) and hears about
  * a button press through `storage.taskFold.onFold`.
  *
@@ -99,8 +99,8 @@ export const TaskFold = Extension.create<unknown, TaskFoldStorage>({
           decorations: (state) => foldKey.getState(state)?.decorations,
         },
         view: (view) => {
-          enableButtons(view);
-          return { update: enableButtons };
+          markButtons(view);
+          return { update: markButtons };
         },
       }),
     ];
@@ -138,7 +138,7 @@ function look(item: ProseMirrorNode, folded: ReadonlySet<string> | undefined): L
 
 /**
  * Every checkbox has the button from the start, disabled and see-through until
- * its 태스크 is made (`enableButtons`, globals.css). Android's keyboard drops the syllable it is composing
+ * its 태스크 is made (`markButtons`, globals.css). Android's keyboard drops the syllable it is composing
  * when something before the caret appears or disappears, and the 태스크's id
  * can arrive in the middle of one (zk-note#25).
  */
@@ -165,10 +165,24 @@ function draw(doc: ProseMirrorNode, folded: ReadonlySet<string>, storage: TaskFo
 }
 
 /** Changed on the buttons in place: drawing them anew is what `draw` avoids. */
-function enableButtons(view: EditorView): void {
+function markButtons(view: EditorView): void {
+  const atCaret = lineAtCaret(view);
   for (const button of view.dom.querySelectorAll<HTMLButtonElement>(".task-fold")) {
-    button.disabled = !button.closest("li")?.hasAttribute("data-task-id");
+    const line = button.closest("li");
+    button.disabled = !line?.hasAttribute("data-task-id");
+    button.toggleAttribute("data-at-caret", line === atCaret);
   }
+}
+
+/** The innermost checkbox the caret is in, for a finger, which has no line to hover over. */
+function lineAtCaret(view: EditorView): Node | null {
+  const { $head } = view.state.selection;
+  for (let { depth } = $head; depth > 0; depth -= 1) {
+    if ($head.node(depth).type.name === "taskItem") {
+      return view.nodeDOM($head.before(depth));
+    }
+  }
+  return null;
 }
 
 const LABEL: Record<Look, string> = {

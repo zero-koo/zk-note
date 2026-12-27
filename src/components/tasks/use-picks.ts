@@ -52,7 +52,12 @@ export function usePicks(rows: readonly Task[]): Picks {
   const focusRef = useRef<string | null>(null);
   useEffect(() => {
     if (focusRef.current !== null) {
-      document.querySelector<HTMLElement>(`[data-task-id="${focusRef.current}"] [data-lead]`)?.focus();
+      const leads = document.querySelectorAll<HTMLElement>(`[data-task-id="${focusRef.current}"] [data-lead]`);
+      // One that is not drawn does not take it.
+      [...leads].find((lead) => {
+        lead.focus();
+        return document.activeElement === lead;
+      });
       focusRef.current = null;
     }
   });
