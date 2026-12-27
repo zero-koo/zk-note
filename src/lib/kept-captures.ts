@@ -48,19 +48,22 @@ export function keepCapture(userId: string, capture: Capture): void {
   }
 }
 
+const read = (keys: string[]): Capture[] =>
+  keys
+    .flatMap((key) => {
+      // Another tab may have put it in since.
+      const value = localStorage.getItem(key);
+      return value === null ? [] : [JSON.parse(value) as Capture];
+    })
+    .sort((a, b) => a.at - b.at);
+
 export const keptCaptures: WaitingCaptures = {
   async waiting(userId) {
     const keys = keysUnder(ofUser(userId));
     const ours = await Promise.all(keys.map(claim));
-    return keys
-      .filter((_, i) => ours[i])
-      .flatMap((key) => {
-        // Put in by another tab before this one had the lock.
-        const value = localStorage.getItem(key);
-        return value === null ? [] : [JSON.parse(value) as Capture];
-      })
-      .sort((a, b) => a.at - b.at);
+    return read(keys.filter((_, i) => ours[i]));
   },
+  all: async (userId) => read(keysUnder(ofUser(userId))),
   async remove(userId, id) {
     const key = ofUser(userId) + id;
     forgetAtOnce(key);
@@ -68,7 +71,17 @@ export const keptCaptures: WaitingCaptures = {
     claims.delete(key);
   },
   onSaved(listener) {
+    // Discarded in another tab, one must not go in from here.
+    const onStorage = ({ key, newValue }: StorageEvent) => {
+      if (key?.startsWith(PREFIX) && newValue === null) {
+        listener();
+      }
+    };
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    globalThis.addEventListener("storage", onStorage);
+    return () => {
+      listeners.delete(listener);
+      globalThis.removeEventListener("storage", onStorage);
+    };
   },
 };

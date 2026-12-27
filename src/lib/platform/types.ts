@@ -111,9 +111,12 @@ export interface Capture {
 
 /** What was written to go into a 노트 or 태스크, and is not in it yet. */
 export interface WaitingCaptures {
-  /** Oldest first. */
+  /** Those this page is to put in, oldest first. */
   waiting: (userId: string) => Promise<Capture[]>;
+  /** Every one on this device, another tab's too, oldest first. */
+  all: (userId: string) => Promise<Capture[]>;
   remove: (userId: string, id: string) => Promise<void>;
+  /** Told when one is saved, and when another tab removes one. */
   onSaved: (listener: () => void) => () => void;
 }
 
