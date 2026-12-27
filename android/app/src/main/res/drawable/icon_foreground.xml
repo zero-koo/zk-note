@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- `pnpm icons` 가 design/icon/icon.svg 에서 만든다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="150" android:viewportHeight="150">
-    <group android:scaleX="0.82" android:scaleY="0.82" android:translateX="34" android:translateY="34.41">
+    <group android:scaleX="0.902" android:scaleY="0.902" android:translateX="29.9" android:translateY="30.351">
         <path android:fillColor="#A9CBFF" android:pathData="M24,21.75h6a4.5,4.5 0 0 1 4.5,4.5v6a4.5,4.5 0 0 1 -4.5,4.5h-6a4.5,4.5 0 0 1 -4.5,-4.5v-6a4.5,4.5 0 0 1 4.5,-4.5z" />
         <path android:pathData="M47.5 29.25H74L26 70.75H74" android:strokeColor="#FFFFFF" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" />
     </group>

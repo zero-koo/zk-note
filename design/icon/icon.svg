@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect id="tile" width="100" height="100" rx="22.5" fill="#2563EB"/>
-  <!-- 너비가 바탕의 50% 다. -->
-  <g id="mark" transform="translate(9 9.41) scale(0.82)">
+  <!-- 너비가 바탕의 55% 다. -->
+  <g id="mark" transform="translate(4.9 5.351) scale(0.902)">
     <rect x="19.5" y="21.75" width="15" height="15" rx="4.5" fill="#A9CBFF"/>
     <path d="M47.5 29.25H74L26 70.75H74" stroke="#FFFFFF" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <!-- 탭, 32px 이하의 데스크톱 파일, Windows 용. 너비 50% 는 16px 에서 획이 흐려져 62.5% 로 둔다. 16칸 격자에서 네 변에 세 칸을 비운다. 가로획은 두 칸이라 16px 에서도 픽셀에 맞는다. -->
+  <!-- 탭, 32px 이하의 데스크톱 파일, Windows 용. 앱 아이콘의 너비 55% 는 16px 에서 획이 흐려져 62.5% 로 둔다. 16칸 격자에서 네 변에 세 칸을 비운다. 가로획은 두 칸이라 16px 에서도 픽셀에 맞는다. -->
   <g id="mark-small" display="none">
     <rect x="18.75" y="18.75" width="15.625" height="15.625" rx="4.5" fill="#A9CBFF"/>
     <path d="M46.875 25H75L25 75H75" stroke="#FFFFFF" stroke-width="12.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
