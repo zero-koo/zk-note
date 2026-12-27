@@ -208,6 +208,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     }
 
     async function readPages(): Promise<void> {
+      wait = undefined;
       try {
         const pages = await Promise.all([...OPEN_STATUSES, ...CLOSED_STATUSES].map(pagesOf));
         if (isOver) {
@@ -278,10 +279,10 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
           leaveLast();
         }
         answer = next;
-        show();
         if (next.mustReread && mine === asked) {
           readAll();
         }
+        show();
         // Not while Convex goes through those it tells.
         queueMicrotask(settle);
       };
@@ -296,6 +297,10 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     }
 
     function show(): void {
+      // What the app opens with may be old, and all of them are being read now. Only a wait for that is worth showing it in.
+      if (answer?.mustReread && list === undefined && wait === undefined) {
+        return;
+      }
       // Cut short, it is some past state of some of them: the rest is on its way.
       if (base === undefined || answer === undefined || (answer.isCut && list === undefined)) {
         return;
@@ -304,6 +309,9 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       const tasks = changed(base.tasks, answer.changes);
       list = listOf(tasks, ends);
       tell();
+      if (answer.mustReread) {
+        return;
+      }
       for (const status of CLOSED_STATUSES) {
         const end = ends[status];
         if (end && closedOf(tasks, status, end).length < LIST_LIMIT) {

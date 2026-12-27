@@ -462,6 +462,30 @@ describe("the 태스크 list kept up from what changed", () => {
     });
   });
 
+  it("opens on nothing older when too many changed while it was closed", async () => {
+    const setup = await twoOwners();
+    await three(setup);
+    const first = openApp(setup);
+    await first.turn();
+    first.close();
+    const all = await setup.t.run(async (ctx) => await ctx.db.query("tasks").collect());
+    await setup.t.run(async (ctx) => {
+      await Promise.all(all.map(({ _id }) => ctx.db.patch(_id, { title: "새 제목" })));
+    });
+    await setup.t.mutation(internal.trackedDb.renew, {});
+
+    const second = openApp(setup, first.store);
+    const shown = new Set<string>();
+    second.tasks.listen(() => {
+      for (const { title } of second.tasks.localQueryResult() ?? []) {
+        shown.add(title);
+      }
+    });
+    await second.turn();
+
+    expect([...shown]).toEqual(["새 제목"]);
+  });
+
   it("reads them from the server when the device does not answer", async () => {
     const setup = await twoOwners();
     await three(setup);
