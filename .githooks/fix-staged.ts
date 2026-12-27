@@ -6,9 +6,9 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 
 const READ_BY_BIOME = /\.(?:[cm]?[jt]sx?|jsonc?|css|html|svg|ya?ml|webmanifest|grit)$/u;
@@ -39,11 +39,28 @@ function stagedFiles(): Staged[] {
     .filter(({ mode }) => REGULAR_FILE.test(mode));
 }
 
-/** 폴더를 통째로 링크하면 Biome 이 패키지의 타입을 읽지 못해, 타입을 보는 규칙이 조용히 덜 잡는다. */
-function linkModules(copy: string): void {
-  mkdirSync(join(copy, "node_modules"));
-  for (const name of readdirSync("node_modules")) {
-    symlinkSync(resolve("node_modules", name), join(copy, "node_modules", name));
+/** 빠진 의존성이 있으면 알린다. */
+function isInstalled(names: string[]): boolean {
+  const missing = names.filter((name) => !existsSync(join("node_modules", name)));
+  if (missing.length > 0) {
+    console.error(
+      `커밋 훅: 설치되지 않은 의존성이 있어 커밋하지 않았습니다(${missing.join(", ")}). 설치하는 중이면 끝난 뒤에 다시 커밋하세요. 아니면 pnpm install 을 돌리고, 의존성을 뺐으면 package.json 도 함께 담으세요.`,
+    );
+  }
+  return missing.length === 0;
+}
+
+/**
+ * 패키지마다 pnpm 이 한 것과 같은 상대 경로로 링크한다. 패키지를 절대 경로로 링크하면 Biome 이 타입을 읽지 못해, 타입을 보는
+ * 규칙이 조용히 덜 잡는다.
+ */
+function linkModules(copy: string, names: string[]): void {
+  const modules = join(copy, "node_modules");
+  mkdirSync(modules);
+  symlinkSync(resolve("node_modules/.pnpm"), join(modules, ".pnpm"));
+  for (const name of names) {
+    mkdirSync(dirname(join(modules, name)), { recursive: true });
+    symlinkSync(readlinkSync(join("node_modules", name)), join(modules, name));
   }
 }
 
@@ -90,7 +107,12 @@ function run(copy: string): number {
   }
   // 순환 import 처럼 다른 파일까지 보는 규칙이 있어, 커밋될 레포 전체를 푼다.
   git(["checkout-index", "--all", "--force", `--prefix=${copy}/`]);
-  linkModules(copy);
+  const { dependencies, devDependencies } = JSON.parse(readFileSync(join(copy, "package.json"), "utf8"));
+  const names = Object.keys({ ...dependencies, ...devDependencies });
+  if (!isInstalled(names)) {
+    return 1;
+  }
+  linkModules(copy, names);
   const files: Unpacked[] = staged.map((file) => ({ ...file, before: readFileSync(join(copy, file.path)) }));
   const { status } = spawnSync(
     process.execPath,
@@ -99,6 +121,10 @@ function run(copy: string): number {
   );
   if (status !== 0) {
     console.error("커밋 훅: 저절로 고칠 수 없는 문제가 있어 커밋하지 않았습니다. 고친 뒤 다시 커밋하세요.");
+    return 1;
+  }
+  // 그사이 설치를 시작했으면 타입을 읽지 못하고 통과했을 수 있다.
+  if (!isInstalled(names)) {
     return 1;
   }
 

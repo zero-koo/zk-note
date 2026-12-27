@@ -119,7 +119,9 @@ export function useGo() {
 `,
   );
   git("add", "a.ts");
-  expect(git("commit", "-m", "막힘").said).toContain("noFloatingPromises");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("noFloatingPromises");
 });
 
 it("스코프가 없는 패키지의 타입도 읽는다", () => {
@@ -134,20 +136,29 @@ export function stop(url: string) {
 `,
   );
   git("add", "a.ts");
-  expect(git("commit", "-m", "막힘").said).toContain("noFloatingPromises");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("noFloatingPromises");
 });
 
-it.each(["convex", "@tanstack/react-router", "@biomejs/biome"])(
-  "의존성을 다시 설치하는 중이라 %s 가 없으면 막는다",
-  (name) => {
-    rmSync(join(repo, "node_modules", name));
-    put("list.ts", "export const one = 10;\n");
-    git("add", "list.ts");
-    const { isDone, said } = git("commit", "-m", "막힘");
-    expect(isDone).toBe(false);
-    expect(said).toContain("pnpm install");
-  },
-);
+it.each(["convex", "@biomejs/biome"])("의존성을 다시 설치하는 중이라 %s 가 없으면 막는다", (name) => {
+  rmSync(join(repo, "node_modules", name));
+  put("list.ts", "export const one = 10;\n");
+  git("add", "list.ts");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("pnpm install");
+});
+
+it("커밋할 package.json 에 더한 의존성을 설치하지 않았으면 막는다", () => {
+  const before = inWorkTree("package.json");
+  put("package.json", before.replace('"dependencies": {', '"dependencies": {\n    "not-installed": "1.0.0",'));
+  git("add", "package.json");
+  put("package.json", before);
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("not-installed");
+});
 
 it("설치하지 않은 워크트리의 커밋은 알리고 지나간다", () => {
   rmSync(join(repo, "node_modules"), { recursive: true });
