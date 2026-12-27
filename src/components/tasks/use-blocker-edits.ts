@@ -8,6 +8,7 @@ import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useQueryResult } from "~/lib/query-cache.tsx";
+import { showInChanges } from "~/lib/synced-tasks.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 
@@ -75,13 +76,7 @@ function show(
       store.setQuery(api.tasks.list, args, value.map(changed));
     }
   }
-  for (const { args, value } of store.getAllQueries(api.taskChanges.since)) {
-    const task = value?.changes.find((told) => told.taskId === taskId)?.task ?? tasks.find(({ _id }) => _id === taskId);
-    if (value && task) {
-      const others = value.changes.filter((told) => told.taskId !== taskId);
-      store.setQuery(api.taskChanges.since, args, { ...value, changes: [...others, { taskId, task: changed(task) }] });
-    }
-  }
+  showInChanges(store, tasks, taskId, changed);
   for (const { args, value } of store.getAllQueries(api.projects.get)) {
     if (!value) {
       continue;

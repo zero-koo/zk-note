@@ -10,7 +10,7 @@ import type { Doc } from "./_generated/dataModel.js";
 import { LIST_LIMIT, TASK_CHANGE_LIMIT } from "./limits.ts";
 import { ownerQuery, type Reader } from "./owner.ts";
 import { isClosed, type Status, statusValidator } from "./taskStatus.ts";
-import { projectFollower } from "./tasks.ts";
+import { withFollowedProjects } from "./tasks.ts";
 
 async function epochOf(ctx: Reader): Promise<number> {
   const row = await ctx.db
@@ -33,12 +33,6 @@ async function lastChange(ctx: Reader): Promise<bigint> {
 /** A query sees nothing that is not committed. */
 const committed = ({ at }: Doc<"taskChanges">): bigint => at as bigint;
 
-/** Each as `tasks.list` gives it. */
-async function listed(ctx: Reader, tasks: Doc<"tasks">[]) {
-  const followed = projectFollower(ctx, tasks);
-  return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
-}
-
 /** The last 태스크 of a page: when it was closed, if it was and that is known, and when it was made. */
 const placeValidator = v.object({ closedAt: v.optional(v.number()), madeAt: v.number() });
 export type Place = Infer<typeof placeValidator>;
@@ -56,7 +50,7 @@ export const page = ownerQuery({
     return {
       epoch: await epochOf(ctx),
       at: await lastChange(ctx),
-      tasks: await listed(ctx, tasks),
+      tasks: await withFollowedProjects(ctx, tasks),
       isLast: tasks.length < limit,
     };
   },
@@ -104,15 +98,12 @@ async function placed(ctx: Reader, status: Status, after: Place | undefined, lim
 
 /**
  * The 태스크 changed after `at`, as they are now, the longest unchanged
- * first; `null` for one in the 휴지통 or gone. `null` as a whole when what
- * the app has read cannot be told from what is here, and it has to read all of them again.
+ * first; `null` for one in the 휴지통 or gone. With `mustReread` there may be
+ * changes besides, that nothing here tells of: the app has to read all of them again.
  */
 export const since = ownerQuery({
   args: { epoch: v.number(), at: v.int64() },
   handler: async (ctx, { epoch, at }) => {
-    if (epoch !== (await epochOf(ctx))) {
-      return null;
-    }
     // Those of one transaction have one time, and are no more than the limit:
     // one past it, there are two times at least, and the last may have more.
     let rows = await ctx.db
@@ -126,17 +117,21 @@ export const since = ownerQuery({
     }
     const lastRow = rows.at(-1);
     // The last change the app knows of was here, or has a later one since.
-    if (lastRow === undefined && at !== (await lastChange(ctx))) {
-      return null;
-    }
+    const isBehind = lastRow === undefined && at !== (await lastChange(ctx));
     const found = await Promise.all(rows.map(async ({ taskId }) => await ctx.db.get(taskId)));
-    const live = await listed(ctx, found.filter((task) => task !== null && task.deletedAt === undefined) as Doc<"tasks">[]);
+    const live = await withFollowedProjects(
+      ctx,
+      found.filter((task) => task !== null && task.deletedAt === undefined) as Doc<"tasks">[],
+    );
     const byId = new Map(live.map((task) => [task._id, task]));
     return {
       changes: rows.map(({ taskId }) => ({ taskId, task: byId.get(taskId) ?? null })),
       /** When the last of these was. */
       at: lastRow ? committed(lastRow) : at,
       isCut,
+      mustReread: isBehind || epoch !== (await epochOf(ctx)),
+      /** An edit's own change of this is not the server's word yet (`showInChanges`). */
+      isExpected: false,
     };
   },
 });

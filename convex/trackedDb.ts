@@ -17,10 +17,10 @@ type UserId = Id<"users">;
 
 /**
  * `ctx` with a `db` that tells of the 태스크 it writes. One per transaction:
- * it remembers what it wrote.
+ * it remembers what it wrote. All of them are `owner`'s, where one is given.
  */
-export function tracked<Ctx extends { db: Db }>(ctx: Ctx): Ctx {
-  return { ...ctx, db: trackedDb(ctx.db) };
+export function tracked<Ctx extends { db: Db }>(ctx: Ctx, owner?: UserId): Ctx {
+  return { ...ctx, db: trackedDb(ctx.db, owner) };
 }
 
 /** As Convex's own, with a `ctx.db` that tells of the 태스크 it writes. */
@@ -30,56 +30,69 @@ export const internalMutation = ((fn: { handler: (ctx: MutationCtx, args: never)
     handler: (ctx: MutationCtx, args: never) => fn.handler(tracked(ctx), args),
   } as never)) as typeof untrackedInternalMutation;
 
-function trackedDb(db: Db): Db {
-  const told = new Map<TaskId, UserId>();
-  /** Those with too many changes to tell of one by one: every app of theirs reads all of them again. */
+function trackedDb(db: Db, onlyOwner?: UserId): Db {
+  /** Whose each 태스크 written is. */
+  const owners = new Map<TaskId, UserId | undefined>();
+  /** How many were told of one by one. */
+  const told = new Map<UserId, number>();
+  /**
+   * Those with too many changes to tell of one by one: every app of theirs
+   * reads all of them again. Nothing more is read for them here, so that a
+   * transaction as large as was allowed without this file still is.
+   */
   const renewed = new Set<UserId>();
 
-  async function tell(taskId: TaskId, owner?: UserId): Promise<void> {
+  /** Whether the change is told, now or before, and not left to the new epoch. */
+  async function tell(taskId: TaskId, ownerId = onlyOwner): Promise<boolean> {
+    if (ownerId !== undefined && renewed.has(ownerId)) {
+      return false;
+    }
     // All changes of a transaction are committed at one time.
-    if (told.has(taskId)) {
-      return;
+    if (owners.has(taskId)) {
+      const known = owners.get(taskId);
+      return known !== undefined && !renewed.has(known);
     }
     const row = await db
       .query("taskChanges")
       .withIndex("by_task", (q) => q.eq("taskId", taskId))
       .unique();
-    const userId = row?.userId ?? owner ?? (await db.get(taskId))?.userId;
+    const userId = row?.userId ?? ownerId ?? (await db.get(taskId))?.userId;
+    owners.set(taskId, userId);
     if (userId === undefined || renewed.has(userId)) {
-      return;
+      return false;
     }
-    told.set(taskId, userId);
-    if ([...told.values()].filter((each) => each === userId).length > TASK_CHANGE_LIMIT) {
+    const count = (told.get(userId) ?? 0) + 1;
+    told.set(userId, count);
+    if (count > TASK_CHANGE_LIMIT) {
       renewed.add(userId);
       await renewEpoch(db, userId);
-    } else if (row) {
-      await db.patch(row._id, { at: db.vars.commitTs });
-    } else {
-      await db.insert("taskChanges", { userId, taskId, at: db.vars.commitTs });
+      return false;
     }
+    await (row
+      ? db.patch(row._id, { at: db.vars.commitTs })
+      : db.insert("taskChanges", { userId, taskId, at: db.vars.commitTs }));
+    return true;
   }
 
   /** The 하위 태스크 with no 프로젝트 of their own follow the one above them (ADR-0018), and are told with it. */
   async function tellFollowers(taskId: TaskId, depth = 0): Promise<void> {
-    if (depth === TASK_DEPTH_LIMIT || renewed.size > 0) {
+    if (depth === TASK_DEPTH_LIMIT) {
       return;
     }
     for await (const child of db.query("tasks").withIndex("by_parent", (q) => q.eq("parentId", taskId))) {
-      if (child.projectId === undefined) {
-        await tell(child._id, child.userId);
+      if (child.projectId === undefined && (await tell(child._id, child.userId))) {
         await tellFollowers(child._id, depth + 1);
       }
     }
   }
 
   const taskIn = (id: string) => db.normalizeId("tasks", id);
-  async function tellWritten(id: string, value: object | null): Promise<void> {
+  async function tellWritten(id: string, mayMoveFollowers: boolean): Promise<void> {
     const taskId = taskIn(id);
     if (taskId === null) {
       return;
     }
-    await tell(taskId);
-    if (value === null || "projectId" in value || "parentId" in value) {
+    if ((await tell(taskId)) && mayMoveFollowers) {
       await tellFollowers(taskId);
     }
   }
@@ -100,14 +113,15 @@ function trackedDb(db: Db): Db {
     },
     async patch(...args: Writing) {
       await patch(...args);
-      await tellWritten(args.at(-2) as string, args.at(-1) as object);
+      const value = args.at(-1) as object;
+      await tellWritten(args.at(-2) as string, "projectId" in value || "parentId" in value);
     },
     async replace(...args: Writing) {
       await replace(...args);
-      await tellWritten(args.at(-2) as string, null);
+      await tellWritten(args.at(-2) as string, true);
     },
     async delete(...args: Deleting) {
-      await tellWritten(args.at(-1) as string, null);
+      await tellWritten(args.at(-1) as string, true);
       await remove(...args);
     },
   };

@@ -16,6 +16,7 @@ import { twoOwners } from "./fixtures.test.ts";
 import { TRASH_RETENTION_MS } from "./limits.ts";
 import { STATUSES, type Status } from "./taskStatus.ts";
 import { hashToken } from "./tokenHash.ts";
+import { tracked } from "./trackedDb.ts";
 
 const rereads = vi.hoisted(() => ({ limit: 0 }));
 vi.mock("./limits.ts", async (importOriginal) => ({
@@ -44,12 +45,10 @@ function appClient({ asMe }: Setup) {
   }
   const subs = new Set<Sub>();
   const asked: string[] = [];
-  let inflight = 0;
   let refused = false;
   const changes = new Map<string, (value: unknown) => unknown>();
   const pending = new Set<object>();
   let isHeld = false;
-  const waiting = new Set<() => void>();
   const ask = async (query: FunctionReference<"query">, args: Record<string, unknown>) => {
     const name = getFunctionName(query);
     asked.push(name);
@@ -94,12 +93,6 @@ function appClient({ asMe }: Setup) {
     },
     /** What is answered to `name` from now on, in place of the server's answer. */
     answer: (name: string, change: (value: unknown) => unknown) => changes.set(name, change),
-    setInflight(count: number) {
-      inflight = count;
-      for (const listener of [...waiting]) {
-        listener();
-      }
-    },
     /** Until nothing is left to tell. */
     async turn() {
       for (let isTold = true; isTold; ) {
@@ -142,11 +135,6 @@ function appClient({ asMe }: Setup) {
         };
       },
       query: ask,
-      connectionState: () => ({ inflightMutations: inflight }),
-      subscribeToConnectionState: (listener: () => void) => {
-        waiting.add(listener);
-        return () => waiting.delete(listener);
-      },
     } as never,
   };
 }
@@ -341,13 +329,13 @@ describe("the 태스크 list kept up from what changed", () => {
     await app.turn();
     const before = app.store.json;
 
-    app.setInflight(1);
+    app.answer("taskChanges:since", (value) => Promise.resolve({ ...(value as object), isExpected: true }));
     await three(setup);
     await app.turn();
     expect(shownBy(app)).toHaveLength(3);
     expect(app.store.json).toBe(before);
 
-    app.setInflight(0);
+    app.answer("taskChanges:since", (value) => Promise.resolve(value));
     await app.turn();
     expect(app.store.get()?.tasks).toHaveLength(3);
   });
@@ -454,15 +442,24 @@ describe("the 태스크 list kept up from what changed", () => {
     expect(next.map(({ ms }) => ms)).toEqual([120_000]);
   });
 
-  it("reads the whole list as before when the changes since are never told", async () => {
+  it("shows what is told while it waits to read all again", async () => {
     const setup = await twoOwners();
-    await three(setup);
+    const [taskId] = await three(setup);
     const app = openApp(setup);
-    app.answer("taskChanges:since", () => Promise.resolve(null));
     await app.turn();
+    await waitsOf(60_000, async () => {
+      for (let i = 0; i < 5; i++) {
+        await setup.t.mutation(internal.trackedDb.renew, {});
+        await app.turn();
+      }
+      const reads = app.asked.filter((name) => name === "taskChanges:page").length;
+      await setup.asMe.mutation(api.tasks.update, { taskId, title: "기다리는 동안" });
+      await three(setup);
+      await app.turn();
 
-    expect(shownBy(app)).toEqual(await listOf(setup));
-    expect(app.subscribed()).toEqual(["tasks:list"]);
+      expect(shownBy(app)).toEqual(await listOf(setup));
+      expect(app.asked.filter((name) => name === "taskChanges:page")).toHaveLength(reads);
+    });
   });
 
   it("reads them from the server when the device does not answer", async () => {
@@ -503,6 +500,27 @@ describe("the 태스크 list kept up from what changed", () => {
     await app.turn();
 
     expect(shownBy(app)).toEqual(await listOf(setup));
+  });
+
+  it("tells of what follows a 태스크 also after another owner's were too many to tell of", async () => {
+    const setup = await twoOwners();
+    const { t, them } = setup;
+    const mine = await Promise.all(Array.from({ length: 6 }, async () => (await three(setup))[0]));
+    const [parentId, childId] = await t.run(async (ctx) => {
+      const task = { userId: them, title: "남의 일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
+      const above = await ctx.db.insert("tasks", task);
+      return [above, await ctx.db.insert("tasks", { ...task, parentId: above })];
+    });
+    await t.run(async (ctx) => {
+      const { db } = tracked(ctx);
+      for (const taskId of mine) {
+        await db.patch(taskId, { title: "한꺼번에" });
+      }
+      await db.patch(parentId, { projectId: undefined });
+    });
+
+    const told = await t.run(async (ctx) => await ctx.db.query("taskChanges").collect());
+    expect(told.filter(({ userId }) => userId === them).map(({ taskId }) => taskId)).toEqual([parentId, childId]);
   });
 
   it("tells of nobody else's 태스크", async () => {

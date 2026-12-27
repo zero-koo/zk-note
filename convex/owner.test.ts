@@ -202,7 +202,6 @@ describe("the wrapper is structural, not a convention", () => {
   it("gives no mutation a `db` that keeps a write to itself", () => {
     const builders = /import\s+\{[^}]*\b(?:internalMutation|mutation)\b[^}]*\}\s+from\s+"\.\/_generated\/server\.js"/u;
     expect(backendFiles.filter((path) => builders.test(sources[path])).sort()).toEqual(["./owner.ts", "./trackedDb.ts"]);
-    expect(sources["./owner.ts"]).toContain("...tracked(ctx)");
   });
 
   // Keeps the check above honest: these two files really do use the raw

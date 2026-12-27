@@ -39,7 +39,7 @@ export const OPEN_TASK_LIMIT = 1000;
 export const TASK_CHANGE_LIMIT = 100;
 
 /**
- * How many times a day an app reads all its 태스크 as soon as it has to: at
+ * How many times a day an open app, or a tab, reads all its 태스크 as soon as it has to: at
  * first, and after changes too many to tell of one by one. Each after them
  * waits, twice as long as the one before. Whatever would have it read them over
  * and over would use up the month's Database I/O (ADR-0059).

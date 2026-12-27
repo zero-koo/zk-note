@@ -1,6 +1,6 @@
 /**
  * What this device keeps of the session it holds a token for (ADR-0026): the
- * query results and the files of 첨부. They open and go together.
+ * query results, the 태스크 their list is made of and the files of 첨부. They open and go together.
  */
 
 import type { Value } from "convex/values";

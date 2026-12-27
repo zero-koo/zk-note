@@ -12,6 +12,7 @@
  * server has said it: one that an edit shows ahead of its answer may never come.
  */
 
+import type { OptimisticLocalStore } from "convex/browser";
 import type { ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api.js";
@@ -24,9 +25,9 @@ import { noop } from "./noop.ts";
 
 type Tasks = FunctionReturnType<typeof api.tasks.list>;
 type Task = Tasks[number];
-type Answer = NonNullable<FunctionReturnType<typeof api.taskChanges.since>>;
+type Answer = FunctionReturnType<typeof api.taskChanges.since>;
 type Changes = Answer["changes"];
-type Client = Pick<ConvexReactClient, "watchQuery" | "query" | "connectionState" | "subscribeToConnectionState">;
+type Client = Pick<ConvexReactClient, "watchQuery" | "query">;
 
 /** The 태스크 as they were after the change at `at`. */
 export interface Base {
@@ -160,16 +161,12 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     let answer: Answer | undefined;
     let list: Tasks | undefined;
     let leave = noop;
-    let stopWaiting: (() => void) | null = null;
-    /** The changes since the base are asked for, and the last answer is still to an earlier one. */
-    let isMoving = false;
     let isReading = false;
     let wait: ReturnType<typeof setTimeout> | undefined;
     const filling = new Set<Status>();
-    /** Of the last page that was older than the base. */
-    let olderAt: bigint | undefined;
-    /** Numbers the subscriptions: only the last one says what to read next. */
+    /** Numbers the subscriptions: only the last one says what to read next, once it has answered. */
     let asked = 0;
+    let answered = 0;
     result = () => list;
 
     const tell = () => {
@@ -201,12 +198,9 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       }
       isReading = true;
       const ms = nextRead();
-      if (ms === 0) {
+      // With nothing to show meanwhile it cannot wait. That is only so when the list is first opened.
+      if (ms === 0 || base === undefined) {
         void readPages();
-        return;
-      }
-      if (list === undefined) {
-        readWhole(new Error("바뀐 태스크를 이어 읽을 수 없습니다"));
         return;
       }
       console.warn(`태스크 목록을 너무 자주 모두 읽어 ${Math.round(ms / 1000)}초 뒤에 다시 읽습니다.`);
@@ -264,12 +258,11 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       const leaveLast = leave;
       asked += 1;
       const mine = asked;
-      isMoving = true;
       // biome-ignore lint/plugin/no-uncached-query: The cache holds it through this.
       const watch = client.watchQuery(api.taskChanges.since, { epoch: base.epoch, at: base.at });
       let isFirst = true;
       const onAnswer = () => {
-        let next: Answer | null | undefined;
+        let next: Answer | undefined;
         try {
           next = watch.localQueryResult();
         } catch (error) {
@@ -281,18 +274,15 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
         }
         if (isFirst) {
           isFirst = false;
-          isMoving = false;
+          answered = mine;
           leaveLast();
-        }
-        if (next === null) {
-          if (mine === asked) {
-            readAll();
-          }
-          return;
         }
         answer = next;
         show();
-        // Convex shows an edit's own change just before it counts the edit as on its way.
+        if (next.mustReread && mine === asked) {
+          readAll();
+        }
+        // Not while Convex goes through those it tells.
         queueMicrotask(settle);
       };
       const unsubscribe = watch.onUpdate(onAnswer);
@@ -329,19 +319,14 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       }
       filling.add(status);
       try {
-        const page = await client.query(api.taskChanges.page, { status, after, limit: GAP_PAGE });
-        if (isOver || base === undefined || page.epoch !== base.epoch || base.ends[status] !== after) {
-          return;
+        const read = () => client.query(api.taskChanges.page, { status, after, limit: GAP_PAGE });
+        const isOlder = (at: bigint) => base !== undefined && at < base.at;
+        // One from before the last change in the base would bring back what that changed.
+        let page = await read();
+        if (isOlder(page.at)) {
+          page = await read();
         }
-        // From before the last change in the base, it would bring back what that changed. Asked for again, but not of
-        // a server that has gone back and says the same.
-        if (page.at < base.at) {
-          if (page.at === olderAt) {
-            return;
-          }
-          olderAt = page.at;
-          filling.delete(status);
-          await fill(status, after);
+        if (isOver || base === undefined || page.epoch !== base.epoch || isOlder(page.at) || base.ends[status] !== after) {
           return;
         }
         const ends = {
@@ -361,7 +346,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     }
 
     function settle(): void {
-      if (isOver || isMoving || base === undefined || answer === undefined) {
+      if (isOver || answered !== asked || base === undefined || answer === undefined || answer.isExpected) {
         return;
       }
       const isStale = !isReading && Math.abs(now() - base.readAt) > REREAD_MS;
@@ -370,12 +355,6 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       if (!(isAhead || isStale)) {
         return;
       }
-      if (client.connectionState().inflightMutations > 0) {
-        stopWaiting ??= client.subscribeToConnectionState(settle);
-        return;
-      }
-      stopWaiting?.();
-      stopWaiting = null;
       if (isStale && !answer.isCut) {
         readAll();
         return;
@@ -388,8 +367,6 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     function over(): void {
       isOver = true;
       clearTimeout(wait);
-      stopWaiting?.();
-      stopWaiting = null;
       leave();
       leave = noop;
     }
@@ -440,6 +417,25 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       };
     },
   };
+}
+
+/**
+ * Shows an edit of a 태스크 in the list ahead of its answer. `tasks` are the
+ * whole list when the edit was made: the changes hold only some of it.
+ */
+export function showInChanges(
+  store: OptimisticLocalStore,
+  tasks: Tasks,
+  taskId: Id<"tasks">,
+  edited: (task: Task) => Task,
+): void {
+  for (const { args, value } of store.getAllQueries(api.taskChanges.since)) {
+    const task = value?.changes.find((told) => told.taskId === taskId)?.task ?? tasks.find(({ _id }) => _id === taskId);
+    if (value && task) {
+      const changes = [...value.changes.filter((told) => told.taskId !== taskId), { taskId, task: edited(task) }];
+      store.setQuery(api.taskChanges.since, args, { ...value, changes, isExpected: true });
+    }
+  }
 }
 
 /** Whether there is anything to read, a refusal among them. */

@@ -76,6 +76,7 @@ node backup/drill.ts ~/zk-note-backups/daily/prod-2026-12-25.zip
    ```
 
 5. 앱을 열기 전에, 기기에 남은 태스크 목록을 버리고 되살린 것을 모두 다시 읽게 한다. 되살리기는 바뀐 태스크를 적지 않는다(ADR-0059).
+   2에서 옛 함수를 배포했으면 지금의 함수를 먼저 다시 배포한다. 옛 함수에는 이 명령이 없을 수 있다.
 
    ```sh
    npx convex run --deployment dependable-dragon-182 trackedDb:renew

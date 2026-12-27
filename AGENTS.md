@@ -26,7 +26,7 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 ### 태스크를 쓰면 바뀐 것으로 적힌다
 
-앱은 태스크 목록에서 바뀐 것만 읽는다(ADR-0059). mutation 은 `convex/owner.ts` 의 감싼 것이나 `convex/trackedDb.ts` 의 `internalMutation` 으로 만든다. `_generated/server.js` 의 것을 바로 쓰면 바뀐 태스크가 적히지 않는다(`owner.test.ts` 가 막는다). `tasks.list` 의 답이나 태스크에 싣는 값을 바꾸면 `convex/taskChanges.ts` 와 `src/lib/synced-tasks.ts` 의 `listOf` 도 함께 바꾸고 `src/lib/device.ts` 의 `BASE_SHAPE` 를 올린다.
+앱은 태스크 목록에서 바뀐 것만 읽는다(ADR-0059). mutation 은 `convex/owner.ts` 의 감싼 것이나 `convex/trackedDb.ts` 의 `internalMutation` 으로 만든다. `_generated/server.js` 의 것을 바로 쓰면 바뀐 태스크가 적히지 않는다(`owner.test.ts` 가 막는다). `tasks.list` 의 답이나 태스크에 싣는 값을 바꾸면 `convex/taskChanges.ts` 와 `src/lib/synced-tasks.ts` 의 `listOf` 도 함께 바꾸고 `src/lib/device.ts` 의 `BASE_SHAPE` 를 올린다. `taskChanges` 의 답은 화면에 `tasks.list` 로만 나오므로 `overlay.ts` 와 `READINGS` 에 더하지 않는다. Convex 의 낙관적 업데이트로 태스크를 고치는 곳은 `showInChanges`(`synced-tasks.ts`)로 목록에도 보인다.
 
 ### 단축키는 한곳에 적는다
 

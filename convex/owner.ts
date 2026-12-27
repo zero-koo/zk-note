@@ -147,8 +147,10 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
 }): RegisteredMutation<"public", ObjectType<Args>, Promise<Output>> {
   return mutation({
     args: fn.args,
-    handler: (async (ctx: MutationCtx, args: ObjectType<Args>) =>
-      fn.handler({ ...tracked(ctx), owner: await resolveOwner(ctx) }, args)) as never,
+    handler: (async (ctx: MutationCtx, args: ObjectType<Args>) => {
+      const owner = await resolveOwner(ctx);
+      return await fn.handler({ ...tracked(ctx, owner._id), owner }, args);
+    }) as never,
   });
 }
 
