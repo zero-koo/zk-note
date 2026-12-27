@@ -75,7 +75,7 @@ impl Kept {
 
     /// Whose it is what the page has from `writer`, who may not be the one logged in by the time it gets here.
     fn owner_of(&self, writer: Option<String>) -> String {
-        writer.filter(|id| id != NOBODY).unwrap_or_else(|| self.writer().into())
+        writer.unwrap_or_else(|| self.writer().into())
     }
 
     fn keep_unsaved(&mut self, writer: Option<String>, unsaved: Unsaved) {
@@ -98,7 +98,8 @@ impl Kept {
 /// What the page is to show, and whose what is written there from then on is.
 #[derive(Serialize)]
 pub struct Showing {
-    writer: String,
+    /// `None` where nobody ever logged in.
+    writer: Option<String>,
     unsaved: Option<Unsaved>,
 }
 
@@ -234,7 +235,7 @@ pub fn capture_resume_shortcut(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn capture_unsaved(capture: State<'_, Capture>) -> Result<Showing, String> {
-    capture.get(|kept| Showing { writer: kept.writer().into(), unsaved: kept.unsaved().cloned() })
+    capture.get(|kept| Showing { writer: kept.owner.clone(), unsaved: kept.unsaved().cloned() })
 }
 
 #[tauri::command]
@@ -373,7 +374,7 @@ mod tests {
     fn what_nobody_wrote_and_arrives_late_is_whose_the_rest_is() {
         let mut kept = Kept::default();
         kept.log_in("u1");
-        kept.keep_unsaved(Some(NOBODY.into()), unsaved("우유"));
+        kept.keep_unsaved(None, unsaved("우유"));
         assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
     }
 

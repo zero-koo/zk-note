@@ -399,6 +399,35 @@ test("글을 남기는 사이 다른 사용자가 로그인해도, 앞 사용자
   await expect.poll(() => desktop.unsavedCapture?.text).toBe("앞 사용자의 글");
 });
 
+test("저장하는 사이 다른 사용자가 로그인해도, 저장한 글은 앞 사용자의 것이고 다음 사용자가 치는 글은 그대로다", async ({
+  context,
+  desktop,
+  network: _,
+  page,
+  user,
+}) => {
+  await signIn(page, user);
+  const window = await captureWindow(context);
+  const answer = desktop.slowKeeping();
+  await field(window).fill("앞 사용자의 글");
+  await expect.poll(() => desktop.unsavedCapture?.text).toBe("앞 사용자의 글");
+  await field(window).press("Enter");
+  await logOut(page);
+  await signIn(page, { id: crypto.randomUUID(), name: "밥" });
+  await untilWritable(page);
+  await expect(field(window)).toHaveValue("");
+  await field(window).fill("앞 사용자의 글이 아닌 글");
+  answer();
+  await expect.poll(() => desktop.unsavedCapture?.text).toBe("앞 사용자의 글이 아닌 글");
+  await expect(field(window)).toHaveValue("앞 사용자의 글이 아닌 글");
+  expect(desktop.captures).toHaveLength(1);
+
+  await logOut(page);
+  await signIn(page, user);
+  await expect.poll(() => desktop.captures).toHaveLength(0);
+  expect(desktop.unsavedCapture?.text).toBe("");
+});
+
 base("웹에는 빠른 캡처의 화면도 설정도 없다", async ({ page, user }) => {
   await signIn(page, user);
   await page.goto("/settings");

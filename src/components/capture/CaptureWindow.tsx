@@ -1,12 +1,13 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
 import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { captureOf, dueSourceIn, titleIn } from "~/lib/captured.ts";
 import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
-import type { CaptureTarget, CaptureWriter, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import type { CaptureTarget, KeptUnsaved, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
 import { addedTo } from "~/lib/shared.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
 import { BUTTON } from "../layout/ui.ts";
@@ -15,13 +16,13 @@ import { TargetPicker } from "./TargetPicker.tsx";
 
 /** Until what was left unsaved is read into it, it is not kept, which would take the place of that. */
 type Written =
-  | (UnsavedCapture & { isRead: true; writer: CaptureWriter })
+  | (UnsavedCapture & { isRead: true; writer: KeptUnsaved["writer"] })
   | (Omit<UnsavedCapture, "to"> & { isRead: false; to: CaptureTarget | null });
 
 const NOTHING: Written = { text: "", to: null, asTyped: [], isRead: false };
 
 /** What was typed before `kept` was read goes after it. */
-function readInto(written: Written, { writer, unsaved: kept }: Awaited<ReturnType<QuickCapture["unsaved"]>>): Written {
+function readInto(written: Written, { writer, unsaved: kept }: KeptUnsaved): Written {
   const to = written.to ?? kept?.to ?? "daily";
   if (kept === null || kept.text.trim() === "") {
     return { ...written, to, isRead: true, writer };
@@ -56,7 +57,9 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       show(next);
       if (next.isRead) {
         const { isRead: _, writer, ...unsaved } = next;
-        inOrder(() => capture.keepUnsaved(writer, unsaved));
+        inOrder(() => capture.keepUnsaved(writer, unsaved)).catch((error: unknown) =>
+          console.error("쓰던 빠른 캡처를 이 기기에 남기지 못했습니다:", error),
+        );
       }
     },
     [capture, show, inOrder],
@@ -68,9 +71,10 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       const thisRead = latestRead;
       askedToSave.current = null;
       if (latest.current.isRead) {
-        show(NOTHING);
+        // At once: a key pressed before it is off the page would have it written as the next 사용자's.
+        flushSync(() => show(NOTHING));
       }
-      const kept = await capture.unsaved().catch((error: unknown) => {
+      const kept = await inOrder(capture.unsaved).catch((error: unknown) => {
         console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
         return { writer: null, unsaved: null };
       });
@@ -100,7 +104,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         stop();
       }
     };
-  }, [capture, show, keep]);
+  }, [capture, show, keep, inOrder]);
 
   const write = (change: Partial<Pick<UnsavedCapture, "text" | "to">>) => {
     const next = { ...latest.current, ...change };
@@ -126,7 +130,8 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     isSaving.current = true;
     const { writer } = written;
     try {
-      await capture.save(writer, captureOf(id.current, { text, to, due }));
+      const captured = captureOf(id.current, { text, to, due });
+      await inOrder(() => capture.save(writer, captured));
       id.current = crypto.randomUUID();
       setHasFailed(false);
       // Not when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
@@ -245,10 +250,12 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
   );
 }
 
-/** Has each thing done after the one before: the last text written is the one to stay. */
-function oneAtATime(): (act: () => Promise<void>) => void {
-  let last = Promise.resolve();
+/** Has each thing done after the one before, failed or not: the last text written is the one to stay. */
+function oneAtATime(): <T>(act: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
   return (act) => {
-    last = last.then(act).catch((error: unknown) => console.error("쓰던 빠른 캡처를 이 기기에 남기지 못했습니다:", error));
+    const done = last.then(act, act);
+    last = done;
+    return done;
   };
 }

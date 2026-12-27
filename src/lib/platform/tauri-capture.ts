@@ -1,7 +1,7 @@
 /** 빠른 캡처 through the app's own commands (src-tauri/src/capture). The window's need of `core:event:default` is in capabilities/capture.json. */
 
 import { call, on } from "./tauri-app.ts";
-import type { Capture, CaptureTarget, QuickCapture, UnsavedCapture } from "./types.ts";
+import type { Capture, CaptureTarget, KeptUnsaved, QuickCapture, UnsavedCapture } from "./types.ts";
 
 /** These must match those of the same names in src-tauri/src/capture/mod.rs. */
 export const OPENED_EVENT = "capture-opened";
@@ -44,7 +44,10 @@ export const tauriCapture: QuickCapture = {
   onChanged: (listener) => on(SAVED_EVENT, listener),
 
   async unsaved() {
-    const { writer, unsaved } = await call<{ writer: string; unsaved: Partial<UnsavedCapture> | null }>("capture_unsaved");
+    const { writer, unsaved } = await call<{
+      writer: KeptUnsaved["writer"];
+      unsaved: Partial<UnsavedCapture> | null;
+    }>("capture_unsaved");
     const { text, to, asTyped = [] } = unsaved ?? {};
     return { writer, unsaved: typeof text === "string" && isTarget(to) ? { text, to, asTyped } : null };
   },
