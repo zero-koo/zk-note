@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture">노트에 적기</string>
+    <string name="widget_description">작은 창을 열어 바로 적습니다. 아직 노트에 넣지 못한 글의 수도 보입니다.</string>
+    <string name="waiting">넣기 전 %d</string>
+    <string name="hint_daily">오늘 노트에 적을 글</string>
+    <string name="hint_task">할 일</string>
+    <string name="to_daily">오늘 노트</string>
+    <string name="to_task">태스크</string>
+    <string name="save">저장</string>
+    <string name="too_long">한 번에 저장하기에는 글이 너무 깁니다. 나눠서 저장해 주세요.</string>
+    <string name="not_kept">이 휴대폰에 저장하지 못했습니다. 남은 공간을 확인해 주세요.</string>
+    <string name="no_chrome">크롬을 열 수 없습니다. 크롬이 설치돼 있고 켜져 있는지 확인해 주세요.</string>
+    <string name="new_note">새 노트</string>
+    <string name="new_task">새 태스크</string>
+</resources>

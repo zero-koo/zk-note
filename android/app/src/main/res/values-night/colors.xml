@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas">@color/canvas_dark</color>
+    <color name="sidebar">#131417</color>
+    <color name="surface">#1F2025</color>
+    <color name="foreground">#E8E9EC</color>
+    <color name="muted">#A0A2AA</color>
+    <color name="subtle">#8A8C95</color>
+    <color name="border_strong">#33353C</color>
+    <color name="accent">#60A5FA</color>
+    <color name="danger">#F87171</color>
+</resources>

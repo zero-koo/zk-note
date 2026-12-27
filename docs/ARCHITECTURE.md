@@ -559,6 +559,7 @@ AuthGate — useConvexAuth() 가 배포가 토큰을 받아들였는지 본다
 - 로컬에서 설치용 앱을 만들 때는 `pnpm desktop:build` 를 쓴다. updater 서명 키는
   `release.yml` 에만 있으므로 updater 산출물을 끄고 `.app` 하나만 만든다. 결과는
   `src-tauri/target/release/bundle/macos/ZK-Note.app`. 번호가 0.1.2 라 다음 확인 때 채널의 앱으로 바꾸라고 알린다.
+- 안드로이드 앱(`android/`, ADR-0057)은 배포된 웹을 띄운다. 오너의 맥에서 `android/release.sh` 로 서명하고 설치한다. 순서는 `android/README.md`.
 - SITE_URL 은 웹 로그인이 돌아올 주소다. 데스크탑은 언제나 루프백 절대 주소를 `redirectTo` 로
   보내므로(ADR-0004) SITE_URL 을 바꿔도 로그인이 그대로다 (`convex/authRedirect.test.ts`).
   Google 화면에서 15분을 넘기면 `redirectTo` 쿠키가 만료돼 SITE_URL 로 돌아간다. 데스크탑은 그 전에

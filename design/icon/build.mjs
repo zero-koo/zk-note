@@ -9,6 +9,7 @@ import { STARTUP_IMAGES } from "../../src/lib/startup-images.ts";
 const root = resolve(import.meta.dirname, "../..");
 const web = join(root, "public");
 const desktop = join(root, "src-tauri/icons");
+const android = join(root, "android/app/src/main/res/drawable");
 const source = readFileSync(join(import.meta.dirname, "icon.svg"), "utf8");
 
 // macOS 는 1024 캔버스에서 네 변에 100 씩 비운다. 내림해야 바탕의 변이 픽셀에 맞는다.
@@ -88,6 +89,51 @@ try {
     );
     await page.screenshot({ path: join(web, `shortcut-${name}-192.png`) });
   }
+
+  // 안드로이드 앱(ADR-0057). 그곳의 벡터 형식으로 옮긴다. `size` 는 dp, `room` 은 그림의 바깥에 두는 여백(바탕의 변이 100).
+  const vector = async (name, size, { mark = "mark", tile = false, room = 0, white = false } = {}) => {
+    await showIcon(100, { mark });
+    const paths = await page.evaluate(
+      ([withTile, isWhite]) => {
+        const { matrix } = document.querySelector("g").transform.baseVal.consolidate() ?? { matrix: new DOMMatrix() };
+        const rounded = (rect) => {
+          const [left, top, width, r] = ["x", "y", "width", "rx"].map((side) => rect[side].baseVal.value);
+          const line = width - 2 * r;
+          return `M${left + r},${top}h${line}a${r},${r} 0 0 1 ${r},${r}v${line}a${r},${r} 0 0 1 ${-r},${r}h${-line}a${r},${r} 0 0 1 ${-r},${-r}v${-line}a${r},${r} 0 0 1 ${r},${-r}z`;
+        };
+        const fill = (rect) =>
+          `<path android:fillColor="${isWhite ? "#FFFFFF" : rect.getAttribute("fill")}" android:pathData="${rounded(rect)}" />`;
+        const line = document.querySelector("g path");
+        return {
+          tile: withTile ? fill(document.querySelector("#tile")) : "",
+          place: [matrix.a, matrix.e, matrix.f].map((number) => Number(number.toFixed(3))),
+          marks: `${fill(document.querySelector("g rect"))}
+        <path android:pathData="${line.getAttribute("d")}" android:strokeColor="#FFFFFF" android:strokeWidth="${line.getAttribute("stroke-width")}" android:strokeLineCap="round" android:strokeLineJoin="round" />`,
+        };
+      },
+      [tile, white],
+    );
+    const view = 100 + 2 * room;
+    const [scale, x, y] = paths.place;
+    writeFileSync(
+      join(android, `${name}.xml`),
+      `<?xml version="1.0" encoding="utf-8"?>
+<!-- \`pnpm icons\` 가 design/icon/icon.svg 에서 만든다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${size}dp" android:height="${size}dp" android:viewportWidth="${view}" android:viewportHeight="${view}">
+    ${paths.tile}
+    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${x + room}" android:translateY="${y + room}">
+        ${paths.marks}
+    </group>
+</vector>
+`.replace(/\n +\n/gu, "\n"),
+    );
+  };
+  // 108dp 가운데 72dp 만 남기고 잘린다. 그 72dp 가 다른 아이콘의 바탕이다.
+  await vector("icon_foreground", 108, { room: 25 });
+  await vector("icon_monochrome", 108, { room: 25, white: true });
+  // 알림과 알림창 버튼. 색 없이 24dp 로 작게 보여, 바탕의 여백을 거의 다 자른다.
+  await vector("mark", 24, { mark: "mark-small", room: -12, white: true });
+  await vector("tile", 24, { mark: "mark-small", tile: true });
 
   // iPad 의 홈 화면 앱이 켜지는 동안 보이는 그림.
   mkdirSync(join(web, "startup"), { recursive: true });
