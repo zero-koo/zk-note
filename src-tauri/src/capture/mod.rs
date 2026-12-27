@@ -157,7 +157,7 @@ impl Capture {
         Ok(read(&self.0.lock().map_err(|e| e.to_string())?.kept))
     }
 
-    /// What waits for `user_id`, who is logged in. `tell` is called when it was another until now.
+    /// What waits for `user_id`, who from here on is the one logged in. `tell` is called when it was another until now.
     fn waiting(&self, dir: &Path, user_id: &str, tell: impl FnOnce()) -> Result<Vec<(String, String)>, String> {
         let is_another = self.get(|kept| kept.owner.as_deref() != Some(user_id))?;
         if let Err(e) = self.change(dir, |kept| kept.log_in(user_id)) {
@@ -167,7 +167,10 @@ impl Capture {
             tell();
         }
         let captures = dir.join("captures");
-        adopt(&captures, user_id)?;
+        // Their own are not held back by it.
+        if let Err(e) = adopt(&captures, user_id) {
+            eprintln!("capture: what nobody wrote stays where it is: {e}");
+        }
         list(&captures, user_id)
     }
 }
@@ -256,7 +259,7 @@ pub fn capture_set_shortcut(
     keys: Option<String>,
 ) -> Result<Option<Problem>, String> {
     let problem = problem_of(keys.as_deref());
-    let kept = if problem.is_none() { capture.choose_shortcut(&data_dir(&app)?, keys) } else { Ok(()) };
+    let kept = if problem.is_none() { data_dir(&app).and_then(|dir| capture.choose_shortcut(&dir, keys)) } else { Ok(()) };
     take_up_shortcut(&app)?;
     kept.map(|()| problem)
 }
@@ -428,7 +431,11 @@ mod tests {
         let capture = Capture::default();
         capture.waiting(&dir, "u1", || ()).unwrap();
         capture.change(&dir, |kept| kept.keep_unsaved(Some("u1".into()), unsaved("우유"))).unwrap();
-        put(&dir.join("captures"), "u2", "c1", DRAFT, "빵").unwrap();
+        let captures = dir.join("captures");
+        put(&captures, "u2", "c1", DRAFT, "빵").unwrap();
+        // One that cannot be moved to them either.
+        put(&captures, NOBODY, "c2", DRAFT, "달걀").unwrap();
+        fs::create_dir(captures.join("u2/c2.json.tmp")).unwrap();
         refuse_writes(&dir);
 
         let mut seen_when_told = None;
