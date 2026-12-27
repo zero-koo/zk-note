@@ -26,22 +26,16 @@ const TYPES: Record<string, string> = {
 /** `__CONVEX_VERSION__` (vite.config.ts), as built. */
 const CONVEX_VERSION = /"[0-9a-f]{16}"/gu;
 
-/**
- * The whole app is on this device, and the page goes through the service worker. A page on its way as the worker took
- * over is left out of it for good, with no `controllerchange` to come: like the 사용자's, it is in from its next load on.
- */
-export async function untilInstalled(page: Page): Promise<void> {
-  const isControlled = await page.evaluate(async () => {
-    const worker = (await navigator.serviceWorker.ready).active!;
-    while (worker.state !== "activated") {
-      await new Promise((changed) => worker.addEventListener("statechange", changed, { once: true }));
+/** The whole app is on this device, and the page goes through the service worker. */
+export const untilInstalled = (page: Page) =>
+  page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (navigator.serviceWorker.controller === null) {
+      await new Promise((controlled) =>
+        navigator.serviceWorker.addEventListener("controllerchange", controlled, { once: true }),
+      );
     }
-    return navigator.serviceWorker.controller !== null;
   });
-  if (!isControlled) {
-    await page.reload();
-  }
-}
 
 export class Host {
   readonly url: string;

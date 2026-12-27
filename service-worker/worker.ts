@@ -42,6 +42,8 @@ self.addEventListener("activate", (event) => event.waitUntil(takeOver()));
 self.addEventListener("message", (event) => {
   if (event.data === "take-over") {
     event.waitUntil(self.skipWaiting());
+  } else if (event.data === "claim") {
+    event.waitUntil(self.clients.claim());
   } else if (event.data === WHICH_VERSION) {
     event.ports[0].postMessage(__SHELL__.version);
   }
