@@ -7,6 +7,7 @@ import { isIos } from "../ios.ts";
 import { noop } from "../noop.ts";
 import { CANVAS } from "../startup-images.ts";
 import { watchServiceWorker } from "./service-worker.ts";
+import { androidCapture } from "./trial-android-capture.ts";
 import { type OAuthFlow, type PlatformAdapter, PressExpiredError } from "./types.ts";
 import { createWebDraftStorage } from "./web-drafts.ts";
 import { webNotices } from "./web-notices.ts";
@@ -20,7 +21,7 @@ export function createWebAdapter(): PlatformAdapter {
 
     isInstallable: true,
 
-    capture: null,
+    capture: androidCapture,
 
     notices: webNotices,
 
