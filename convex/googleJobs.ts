@@ -7,7 +7,7 @@
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { httpAction, internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server.js";
+import { httpAction, internalAction, internalQuery, type QueryCtx } from "./_generated/server.js";
 import { LOOPBACK_CALLBACK_PATH } from "./authRedirect.ts";
 import {
   accessToken,
@@ -29,6 +29,7 @@ import { calendarsOf, dropPages, FRESH_MS, pageOf, requestOf } from "./googleCal
 import { type GoogleEvent, googleEventValidator } from "./googleEvent.ts";
 import { googleAnswerValidator } from "./googleState.ts";
 import { newSecret, sha256 } from "./tokenHash.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 /** What nobody has looked at for this long is not worth keeping. */
 const PAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;

@@ -23,9 +23,9 @@ export interface CacheStorage {
 
 const STORE = "results";
 
-/** Apart from the drafts' database: this one may be thrown away whole. */
-export function indexedDbStorage(): CacheStorage {
-  const change = deviceDatabase("zk-note-cache", { [STORE]: ["owner", "key"] });
+/** Apart from the drafts' database: one of these may be thrown away whole. */
+export function indexedDbStorage(name: "zk-note-cache" | "zk-note-tasks"): CacheStorage {
+  const change = deviceDatabase(name, { [STORE]: ["owner", "key"] });
   return {
     async open(owner) {
       const rows = await change<CacheRow[]>((tx) => {

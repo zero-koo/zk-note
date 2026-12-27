@@ -5,10 +5,11 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { internalAction, internalMutation } from "./_generated/server.js";
+import { internalAction } from "./_generated/server.js";
 import { botWebhook, callWebhook } from "./botWebhook.ts";
 import { callFailureValidator } from "./chatStatus.ts";
 import { unanswered, unfinished } from "./chats.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 const PURGE_BATCH = 100;
 

@@ -321,6 +321,23 @@ export default defineSchema({
       filterFields: ["userId", "deletedAt"],
     }),
 
+  // The last change of each 태스크, one that is gone too, numbered 1, 2, … per
+  // 사용자 in the order they were committed (trackedDb.ts, ADR-0058).
+  taskChanges: defineTable({
+    userId: v.id("users"),
+    taskId: v.id("tasks"),
+    seq: v.number(),
+  })
+    .index("by_task", ["taskId"])
+    .index("by_seq", ["userId", "seq"]),
+
+  // The number of the last change. A new `epoch` has every app read its 태스크 anew.
+  taskClocks: defineTable({
+    userId: v.id("users"),
+    epoch: v.number(),
+    seq: v.number(),
+  }).index("by_user", ["userId"]),
+
   // The text of a 태스크's 상세 and 완료 조건, one per 태스크 with any, matched to
   // it on every change (taskTexts.ts). Kept off `tasks` so lists never read it.
   taskTexts: defineTable({

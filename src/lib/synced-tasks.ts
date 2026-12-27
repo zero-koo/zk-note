@@ -1,0 +1,401 @@
+/**
+ * The answer of `tasks.list`, kept up by reading only what changed (ADR-0058).
+ *
+ * Subscribed to as other queries are, it is read whole again on every change
+ * to any 태스크. Here the 태스크 are read once, a page at a time, and kept on
+ * the device with the number of the last change in them (`Base`). From then on
+ * `taskChanges.since` that number is all that is subscribed to, also when the
+ * app opens again. What the screens get is the base with those changes over
+ * it, cut and sorted as `tasks.list` does it.
+ *
+ * A change is taken into the base, and the number moved on, only once the
+ * server has said it: one that an edit shows ahead of its answer may never come.
+ */
+
+import type { ConvexReactClient } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../convex/_generated/api.js";
+import type { Id } from "../../convex/_generated/dataModel.js";
+import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../convex/limits.ts";
+import type { Place } from "../../convex/taskChanges.ts";
+import { CLOSED_STATUSES, isClosed, OPEN_STATUSES, type Status } from "../../convex/taskStatus.ts";
+import { known } from "./known.ts";
+import { noop } from "./noop.ts";
+
+type Tasks = FunctionReturnType<typeof api.tasks.list>;
+type Task = Tasks[number];
+type Answer = NonNullable<FunctionReturnType<typeof api.taskChanges.since>>;
+type Changes = Answer["changes"];
+type Client = Pick<ConvexReactClient, "watchQuery" | "query" | "connectionState" | "subscribeToConnectionState">;
+
+/** The 태스크 as they were at `seq`. */
+export interface Base {
+  epoch: number;
+  seq: number;
+  /** When all of them were read. */
+  readAt: number;
+  tasks: Task[];
+  /** Of a closed status, the last one that is here. Those closed before it are not. None where all are. */
+  ends: Partial<Record<Status, Place>>;
+}
+
+/** Where a base outlives the app. */
+export interface BaseStore {
+  readonly ready: Promise<void>;
+  get: () => Base | undefined;
+  put: (base: Base) => void;
+  remove: () => void;
+}
+
+export interface SyncedTasks {
+  localQueryResult: () => Tasks | undefined;
+  /** Subscribes, until the returned function is called. */
+  onUpdate: (listener: () => void) => () => void;
+  /** Hears of a new result while there is a subscription, and makes none. */
+  listen: (listener: () => void) => () => void;
+}
+
+/**
+ * How many changed 태스크 are read again with each change before the base
+ * takes them in, which costs one more call: a few whole 태스크 against that.
+ */
+const TAKEN_IN_AT = 3;
+
+/** Of a closed status, how many are kept at most, and to how many they are cut then. More than a list has, so that one opened again leaves no gap in it. */
+const CLOSED_KEPT = LIST_LIMIT + 60;
+const CLOSED_CUT = LIST_LIMIT + 20;
+
+/** How many more are read once there is a gap. */
+const GAP_PAGE = 20;
+
+/**
+ * All of them are read again after this, in case a change was ever missed:
+ * what one device pays for it in a month is four reads of the list.
+ */
+export const REREAD_MS = 7 * 24 * 60 * 60 * 1000;
+
+const placeOf = ({ closedAt, _creationTime }: Task): Place => ({ closedAt, madeAt: _creationTime });
+
+/** Those closed last first. One closed at a time not known was closed before all others. */
+const byClosed = (a: Place, b: Place): number =>
+  (b.closedAt ?? Number.NEGATIVE_INFINITY) === (a.closedAt ?? Number.NEGATIVE_INFINITY)
+    ? b.madeAt - a.madeAt
+    : (b.closedAt ?? Number.NEGATIVE_INFINITY) - (a.closedAt ?? Number.NEGATIVE_INFINITY);
+
+const byMade = (a: Task, b: Task): number => b._creationTime - a._creationTime;
+
+function changed(tasks: Task[], changes: Changes): Task[] {
+  const byId = new Map<Id<"tasks">, Task | null>(tasks.map((task) => [task._id, task]));
+  for (const { taskId, task } of changes) {
+    byId.set(taskId, task);
+  }
+  return [...byId.values()].filter((task) => task !== null);
+}
+
+/** The closed 태스크 of a status in the order they closed, up to where the base has them all. */
+function closedOf(tasks: Task[], status: Status, end: Place | undefined): Task[] {
+  return tasks
+    .filter((task) => task.status === status && (end === undefined || byClosed(placeOf(task), end) <= 0))
+    .sort((a, b) => byClosed(placeOf(a), placeOf(b)));
+}
+
+/** What `tasks.list` answers when `tasks` are all there are, but for the closed ones past `ends`. */
+export function listOf(tasks: Task[], ends: Base["ends"]): Tasks {
+  const open: Task[] = [];
+  for (const status of [...OPEN_STATUSES].reverse()) {
+    const those = tasks.filter((task) => task.status === status).sort(byMade);
+    open.push(...those.slice(0, OPEN_TASK_LIMIT - open.length));
+  }
+  const closed = CLOSED_STATUSES.flatMap((status) => closedOf(tasks, status, ends[status]).slice(0, LIST_LIMIT));
+  return [...open, ...closed].sort(byMade);
+}
+
+/** `base` with what the server said since. The closed 태스크 no list has any more are left out. */
+function takenIn(base: Base, { changes, seq }: Answer): Base {
+  const tasks = changed(base.tasks, changes);
+  const ends = { ...base.ends };
+  const closed = CLOSED_STATUSES.flatMap((status) => {
+    const those = closedOf(tasks, status, ends[status]);
+    if (those.length <= CLOSED_KEPT) {
+      return those;
+    }
+    ends[status] = placeOf(those[CLOSED_CUT - 1]);
+    return those.slice(0, CLOSED_CUT);
+  });
+  return { ...base, seq, tasks: [...tasks.filter(({ status }) => !isClosed(status)), ...closed], ends };
+}
+
+export function createSyncedTasks(client: Client, store: BaseStore | null, now: () => number = Date.now): SyncedTasks {
+  const listeners = new Set<() => void>();
+  let subscribers = 0;
+  let stop = noop;
+  let result = (): Tasks | undefined => undefined;
+
+  function start(): () => void {
+    let isOver = false;
+    let base: Base | undefined;
+    let answer: Answer | undefined;
+    let list: Tasks | undefined;
+    let leave = noop;
+    let stopWaiting: (() => void) | null = null;
+    /** The changes since the base's own number are asked for, and the last answer is still to an earlier one. */
+    let isMoving = false;
+    let isReading = false;
+    const filling = new Set<Status>();
+    /** Numbers the subscriptions: only the last one says what to read next. */
+    let asked = 0;
+    result = () => list;
+
+    const tell = () => {
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    };
+
+    /** As it was before: right, and read whole on every change. For a server that knows no `taskChanges`, or cannot answer it. */
+    function readWhole(error: unknown): void {
+      if (isOver) {
+        return;
+      }
+      console.warn("바뀐 태스크만 읽지 못해 목록을 모두 읽습니다:", error);
+      over();
+      store?.remove();
+      // biome-ignore lint/plugin/no-uncached-query: The cache holds it through this.
+      const watch = client.watchQuery(api.tasks.list, {});
+      result = () => watch.localQueryResult();
+      leave = watch.onUpdate(tell);
+      if (hasAnswer(watch)) {
+        tell();
+      }
+    }
+
+    async function readAll(): Promise<void> {
+      if (isReading) {
+        return;
+      }
+      isReading = true;
+      try {
+        const pages = await Promise.all([...OPEN_STATUSES, ...CLOSED_STATUSES].map(pagesOf));
+        if (isOver) {
+          return;
+        }
+        const [first] = pages;
+        if (pages.some(({ epoch }) => epoch !== first.epoch)) {
+          isReading = false;
+          await readAll();
+          return;
+        }
+        const tasks = new Map(pages.flatMap((page) => page.tasks.map((task) => [task._id, task] as const)));
+        const ends = Object.fromEntries(
+          pages.flatMap(({ status, isLast, tasks: those }) =>
+            isLast ? [] : [[status, placeOf(known(those.at(-1), "the last 태스크 of a full page"))]],
+          ),
+        );
+        // What changed while they were read is told again: the changes are asked for since before the first of them.
+        const seq = Math.min(...pages.map((page) => page.seq));
+        base = { epoch: first.epoch, seq, readAt: now(), tasks: [...tasks.values()], ends };
+        store?.put(base);
+        answer = undefined;
+        follow();
+      } catch (error) {
+        readWhole(error);
+      } finally {
+        isReading = false;
+      }
+    }
+
+    /** Every open 태스크 of a status, or the closed ones a list has, and the number they are at least at. */
+    async function pagesOf(status: Status) {
+      const first = await client.query(api.taskChanges.page, { status });
+      const tasks = [...first.tasks];
+      let { isLast } = first;
+      while (!(isLast || isClosed(status))) {
+        const next = await client.query(api.taskChanges.page, {
+          status,
+          after: placeOf(known(tasks.at(-1), "the last 태스크 of a full page")),
+        });
+        tasks.push(...next.tasks);
+        ({ isLast } = next);
+      }
+      return { ...first, status, tasks, isLast };
+    }
+
+    /** Asks for the changes since the base. What is subscribed to stays until their answer, so that no change is out of sight in between. */
+    function follow(): void {
+      if (base === undefined) {
+        return;
+      }
+      const leaveLast = leave;
+      asked += 1;
+      const mine = asked;
+      isMoving = true;
+      // biome-ignore lint/plugin/no-uncached-query: The cache holds it through this.
+      const watch = client.watchQuery(api.taskChanges.since, { epoch: base.epoch, seq: base.seq });
+      let isFirst = true;
+      const onAnswer = () => {
+        let next: Answer | null | undefined;
+        try {
+          next = watch.localQueryResult();
+        } catch (error) {
+          readWhole(error);
+          return;
+        }
+        if (isOver || next === undefined) {
+          return;
+        }
+        if (isFirst) {
+          isFirst = false;
+          isMoving = false;
+          leaveLast();
+        }
+        if (next === null) {
+          if (mine === asked) {
+            void readAll();
+          }
+          return;
+        }
+        answer = next;
+        show();
+        // Convex shows an edit's own change just before it counts the edit as on its way.
+        queueMicrotask(settle);
+      };
+      const unsubscribe = watch.onUpdate(onAnswer);
+      leave = () => {
+        unsubscribe();
+        if (isFirst) {
+          leaveLast();
+        }
+      };
+      onAnswer();
+    }
+
+    function show(): void {
+      // Cut short, it is some past state of some of them: the rest is on its way.
+      if (base === undefined || answer === undefined || (answer.isCut && list === undefined)) {
+        return;
+      }
+      const { ends } = base;
+      const tasks = changed(base.tasks, answer.changes);
+      list = listOf(tasks, ends);
+      tell();
+      for (const status of CLOSED_STATUSES) {
+        const end = ends[status];
+        if (end && closedOf(tasks, status, end).length < LIST_LIMIT) {
+          void fill(status, end);
+        }
+      }
+    }
+
+    /** Reads closed 태스크 past the last one here, where one that was opened or thrown away left a gap. */
+    async function fill(status: Status, after: Place): Promise<void> {
+      if (filling.has(status)) {
+        return;
+      }
+      filling.add(status);
+      try {
+        const page = await client.query(api.taskChanges.page, { status, after, limit: GAP_PAGE });
+        if (isOver || base === undefined || page.epoch !== base.epoch || base.ends[status] !== after) {
+          return;
+        }
+        const ends = {
+          ...base.ends,
+          [status]: page.isLast ? undefined : placeOf(known(page.tasks.at(-1), "the last 태스크 of a full page")),
+        };
+        const here = new Set(page.tasks.map(({ _id }) => _id));
+        base = { ...base, tasks: [...base.tasks.filter(({ _id }) => !here.has(_id)), ...page.tasks], ends };
+        store?.put(base);
+      } catch (error) {
+        readWhole(error);
+        return;
+      } finally {
+        filling.delete(status);
+      }
+      show();
+    }
+
+    function settle(): void {
+      if (isOver || isMoving || base === undefined || answer === undefined) {
+        return;
+      }
+      const isStale = now() - base.readAt > REREAD_MS;
+      // Asking since the same number again would have the same answer.
+      const isAhead = answer.seq > base.seq && (answer.isCut || answer.changes.length >= TAKEN_IN_AT);
+      if (!(isAhead || isStale)) {
+        return;
+      }
+      if (client.connectionState().inflightMutations > 0) {
+        stopWaiting ??= client.subscribeToConnectionState(settle);
+        return;
+      }
+      stopWaiting?.();
+      stopWaiting = null;
+      if (isStale && !answer.isCut) {
+        void readAll();
+        return;
+      }
+      base = takenIn(base, answer);
+      store?.put(base);
+      follow();
+    }
+
+    function over(): void {
+      isOver = true;
+      stopWaiting?.();
+      stopWaiting = null;
+      leave();
+      leave = noop;
+    }
+
+    void (store?.ready ?? Promise.resolve()).then(() => {
+      if (isOver) {
+        return;
+      }
+      base = store?.get();
+      if (base === undefined) {
+        void readAll();
+      } else {
+        follow();
+      }
+    });
+    return over;
+  }
+
+  const listen: SyncedTasks["listen"] = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    localQueryResult: () => result(),
+    listen,
+    onUpdate(listener) {
+      const deafen = listen(listener);
+      subscribers += 1;
+      if (subscribers === 1) {
+        stop = start();
+      }
+      let isOver = false;
+      return () => {
+        if (isOver) {
+          return;
+        }
+        isOver = true;
+        deafen();
+        subscribers -= 1;
+        if (subscribers === 0) {
+          stop();
+          stop = noop;
+          result = () => undefined;
+        }
+      };
+    },
+  };
+}
+
+/** Whether there is anything to read, a refusal among them. */
+function hasAnswer(watch: { localQueryResult: () => unknown }): boolean {
+  try {
+    return watch.localQueryResult() !== undefined;
+  } catch {
+    return true;
+  }
+}

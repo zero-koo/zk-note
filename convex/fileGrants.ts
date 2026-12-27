@@ -12,10 +12,11 @@
 
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
+import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server.js";
 import { createAttachment } from "./attachments.ts";
 import { reachableNote } from "./noteTools.ts";
 import { type AgentMutationCtx, findOwned, type Owner } from "./owner.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 /** Long enough to send the largest file over a slow line, short enough to be worth little once it leaks. */
 export const GRANT_MS = 10 * 60 * 1000;

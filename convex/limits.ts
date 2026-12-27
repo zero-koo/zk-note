@@ -30,6 +30,14 @@ export const GRAPH_NOTE_LIMIT = 2000;
  */
 export const OPEN_TASK_LIMIT = 1000;
 
+/**
+ * How many changed 태스크 one `taskChanges.since` answers, and how many one
+ * transaction tells of one by one. Past it every app reads its 태스크 anew,
+ * which is no more than those changes would be, and the transaction stays
+ * within the index reads it is allowed.
+ */
+export const TASK_CHANGE_LIMIT = 100;
+
 /** How many 노트 titles one call answers: the 태스크 screen asks for those of every 태스크 it lists. */
 export const LINK_TARGET_LIMIT = 2000;
 

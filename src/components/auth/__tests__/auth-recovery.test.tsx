@@ -13,7 +13,10 @@ import { memoryCacheStorage, memoryFileStorage } from "~/test-cache-storage.ts";
 import { api } from "../../../../convex/_generated/api.js";
 
 const kept = memoryCacheStorage();
-vi.mock("~/lib/device-cache-storage", () => ({ indexedDbStorage: () => kept }));
+const keptTasks = memoryCacheStorage();
+vi.mock("~/lib/device-cache-storage", () => ({
+  indexedDbStorage: (name: string) => (name === "zk-note-tasks" ? keptTasks : kept),
+}));
 const keptFiles = memoryFileStorage();
 vi.mock("~/lib/attachment-files-storage", () => ({ indexedDbFileStorage: () => keptFiles }));
 
@@ -404,6 +407,7 @@ describe("opening on what this device kept", () => {
     expect(inApp()).toBe(false);
     expect(screen.queryByText("alice")).toBeNull();
     expect(kept.rows).toEqual([]);
+    expect(keptTasks.rows).toEqual([]);
     expect(keptFiles.files).toEqual([]);
 
     restoreNetwork();
@@ -426,6 +430,7 @@ describe("opening on what this device kept", () => {
     await pass(TOKEN_LIFE_MS);
     expect(atLogin()).toBe(true);
     expect(kept.rows).toEqual([]);
+    expect(keptTasks.rows).toEqual([]);
     expect(keptFiles.files).toEqual([]);
   });
 
@@ -453,6 +458,7 @@ describe("opening on what this device kept", () => {
     await pass(5000);
     expect(reload).toHaveBeenCalledOnce();
     expect(kept.rows).toEqual([]);
+    expect(keptTasks.rows).toEqual([]);
     expect(keptFiles.files).toEqual([]);
 
     await openApp();
@@ -474,6 +480,7 @@ describe("opening on what this device kept", () => {
     expect(atLogin()).toBe(true);
     expect(screen.queryByText("alice")).toBeNull();
     expect(kept.rows).toEqual([]);
+    expect(keptTasks.rows).toEqual([]);
     expect(keptFiles.files).toEqual([]);
   });
 });

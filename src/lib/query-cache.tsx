@@ -25,7 +25,19 @@
 import { type ConvexReactClient, type OptionalRestArgsOrSkip, useConvex, useQuery as useConvexQuery } from "convex/react";
 import { type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
 import type { Value } from "convex/values";
-import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { api } from "../../convex/_generated/api.js";
 import { cacheKey, cacheKeyStart } from "./cache-key.ts";
 import { useConnection } from "./connection.tsx";
 import type { DeviceCache } from "./device-cache.ts";
@@ -33,19 +45,23 @@ import { isLocalId, type Names, nameOf, withIds } from "./drafts/names.ts";
 import { known } from "./known.ts";
 import { newestAnswers } from "./newest-tasks.ts";
 import { noop } from "./noop.ts";
+import { type BaseStore, createSyncedTasks, type SyncedTasks } from "./synced-tasks.ts";
 
 export const QUERY_CACHE_IDLE_MS = 5 * 60 * 1000;
 // A 노트 holds about 7 queries and a 태스크 2, so this keeps ~28 노트 or ~100 태스크 (ADR-0025).
 export const QUERY_CACHE_MAX_IDLE = 200;
 
-type Client = Pick<ConvexReactClient, "watchQuery" | "connectionState" | "subscribeToConnectionState">;
-type Watch = ReturnType<Client["watchQuery"]>;
+type Client = Pick<ConvexReactClient, "query" | "watchQuery" | "connectionState" | "subscribeToConnectionState">;
+type Watch = Pick<ReturnType<Client["watchQuery"]>, "localQueryResult" | "onUpdate">;
 type Query = FunctionReference<"query">;
 
 interface Entry {
   holders: number;
   unsubscribe: () => void;
 }
+
+/** The one query that is not subscribed to as it is: the whole of it would be read on every change to any 태스크 (ADR-0058). */
+const TASK_LIST = cacheKey(api.tasks.list, {});
 
 export interface QueryCache {
   /** Keeps `query(args)` subscribed until the returned release is called. */
@@ -59,6 +75,7 @@ export interface QueryCache {
   standIn: (query: Query, args: Query["_args"], value: Value) => void;
   /** What stands for the answer to the query of `key`. */
   standingIn: (key: string) => Value | undefined;
+  tasks: SyncedTasks;
   clear: () => void;
 }
 
@@ -92,8 +109,14 @@ function keepOn(device: DeviceCache, client: Client, key: string, watch: Watch):
 
 export function createQueryCache(
   client: Client,
-  { idleMs, maxIdle, device = null }: { idleMs: number; maxIdle: number; device?: DeviceCache | null },
+  {
+    idleMs,
+    maxIdle,
+    device = null,
+    tasks: taskStore = null,
+  }: { idleMs: number; maxIdle: number; device?: DeviceCache | null; tasks?: BaseStore | null },
 ): QueryCache {
+  const tasks = createSyncedTasks(client, taskStore);
   const entries = new Map<string, Entry>();
   // An entry nobody holds, with the timer that drops it. Insertion order is
   // idle order: the first key is the least recently idled.
@@ -147,7 +170,7 @@ export function createQueryCache(
         entry.holders += 1;
       } else {
         // biome-ignore lint/plugin/no-uncached-query: This is how the cache holds a query.
-        const watch = client.watchQuery(query, args);
+        const watch: Watch = key === TASK_LIST ? tasks : client.watchQuery(query, args);
         const keep = device === null ? noop : keepOn(device, client, key, watch);
         const onUpdate = () => {
           keep();
@@ -173,6 +196,7 @@ export function createQueryCache(
       standIns.set(key, { value, release: cache.hold(query, args) });
     },
     standingIn: (key) => standIns.get(key)?.value,
+    tasks,
     clear() {
       standIns.clear();
       for (const key of [...entries.keys()]) {
@@ -189,15 +213,18 @@ const QueryCacheContext = createContext<{ cache: QueryCache; device: DeviceCache
 
 export function QueryCacheProvider({
   device = null,
+  tasks = null,
   children,
 }: {
   /** What this device kept, if anything can be. Only the first one given is used. */
   device?: DeviceCache | null;
+  /** Where it keeps the 태스크, to read only what changed since. Only the first one given is used. */
+  tasks?: BaseStore | null;
   children: ReactNode;
 }): ReactElement {
   const client = useConvex();
   const [caches] = useState(() => ({
-    cache: createQueryCache(client, { idleMs: QUERY_CACHE_IDLE_MS, maxIdle: QUERY_CACHE_MAX_IDLE, device }),
+    cache: createQueryCache(client, { idleMs: QUERY_CACHE_IDLE_MS, maxIdle: QUERY_CACHE_MAX_IDLE, device, tasks }),
     device,
   }));
   useEffect(() => () => caches.cache.clear(), [caches]);
@@ -280,10 +307,13 @@ export function useQueryResult<Q extends Query>(
     return caches.cache.hold(query, held);
   }, [caches, key, isConfirmed]);
 
-  const live: FunctionReturnType<Q> | undefined = useConvexQuery(
+  const isTaskList = caches !== null && key === TASK_LIST;
+  const synced = useSyncedTasks(isTaskList && isConfirmed ? caches.cache.tasks : null);
+  const subscribed: FunctionReturnType<Q> | undefined = useConvexQuery(
     query,
-    ...((isConfirmed && held !== null ? [held] : ["skip"]) as OptionalRestArgsOrSkip<Q>),
+    ...((isConfirmed && held !== null && !isTaskList ? [held] : ["skip"]) as OptionalRestArgsOrSkip<Q>),
   );
+  const live = isTaskList ? synced : subscribed;
   const kept = live === undefined && key !== null ? caches?.device?.get(key) : undefined;
   const isFromDevice = kept !== undefined;
   useEffect(() => {
@@ -331,6 +361,15 @@ export function useQueryResult<Q extends Query>(
     return overlay.shown(getFunctionName(query), was, given, false);
   }, [caches, overlay, givenKey, key, shown]);
   return { value: shown === undefined ? before : shown, served: value, isFromDevice, isAwaited: before !== undefined };
+}
+
+/** The whole 태스크 list as it is now, while the cache holds it. */
+function useSyncedTasks(tasks: SyncedTasks | null): ReturnType<SyncedTasks["localQueryResult"]> {
+  return useSyncExternalStore(
+    // It is the hold that subscribes: this only listens.
+    useCallback((listener) => tasks?.listen(listener) ?? noop, [tasks]),
+    () => tasks?.localQueryResult(),
+  );
 }
 
 /** Subscribes to each query as if a screen had just shown it, so that this device keeps the answer. */
