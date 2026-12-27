@@ -7,6 +7,7 @@
  */
 import type { FunctionReference } from "convex/server";
 import { getFunctionName } from "convex/server";
+import { convexToJson, jsonToConvex } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Base, type BaseStore, createSyncedTasks, REREAD_MS } from "../src/lib/synced-tasks.ts";
 import { api, internal } from "./_generated/api.js";
@@ -82,7 +83,7 @@ function appClient({ asMe }: Setup) {
           let json: string;
           try {
             sub.value = await ask(sub.query, sub.args);
-            json = JSON.stringify(sub.value);
+            json = JSON.stringify(convexToJson(sub.value as never));
           } catch (error) {
             sub.error = error;
             json = "error";
@@ -129,9 +130,9 @@ function memoryStore(): BaseStore & { json: string | undefined } {
   const store = {
     json: undefined as string | undefined,
     ready: Promise.resolve(),
-    get: () => (store.json === undefined ? undefined : (JSON.parse(store.json) as Base)),
+    get: () => (store.json === undefined ? undefined : (jsonToConvex(JSON.parse(store.json)) as unknown as Base)),
     put: (base: Base) => {
-      store.json = JSON.stringify(base);
+      store.json = JSON.stringify(convexToJson(base as never));
     },
     remove: () => {
       store.json = undefined;
@@ -321,7 +322,7 @@ describe("the 태스크 list kept up from what changed", () => {
 
     app.setInflight(0);
     await app.turn();
-    expect(JSON.parse(app.store.json ?? "").tasks).toHaveLength(3);
+    expect(app.store.get()?.tasks).toHaveLength(3);
   });
 
   it.each(["renewed", "older than what the app has read"])(
@@ -334,11 +335,10 @@ describe("the 태스크 list kept up from what changed", () => {
       // As a backup brought back: past every function.
       await setup.t.run(async (ctx) => {
         await ctx.db.patch(taskId, { title: "되살린 제목" });
-        const clock = await ctx.db.query("taskClocks").first();
-        if (clock && how !== "renewed") {
-          await ctx.db.patch(clock._id, { seq: 0 });
-          for (const { _id } of await ctx.db.query("taskChanges").collect()) {
-            await ctx.db.delete(_id);
+        if (how !== "renewed") {
+          const last = await ctx.db.query("taskChanges").withIndex("by_at").order("desc").first();
+          if (last) {
+            await ctx.db.delete(last._id);
           }
         }
       });
@@ -395,8 +395,7 @@ describe("the 태스크 list kept up from what changed", () => {
         sortOrder: 0,
         updatedAt: 0,
       });
-      await ctx.db.insert("taskChanges", { userId, taskId, seq: 1 });
-      await ctx.db.insert("taskClocks", { userId, epoch: 0, seq: 1 });
+      await ctx.db.insert("taskChanges", { userId, taskId, at: ctx.db.vars.commitTs });
     });
     await app.turn();
 

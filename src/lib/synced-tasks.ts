@@ -3,12 +3,12 @@
  *
  * Subscribed to as other queries are, it is read whole again on every change
  * to any 태스크. Here the 태스크 are read once, a page at a time, and kept on
- * the device with the number of the last change in them (`Base`). From then on
- * `taskChanges.since` that number is all that is subscribed to, also when the
- * app opens again. What the screens get is the base with those changes over
- * it, cut and sorted as `tasks.list` does it.
+ * the device with when the last change in them was (`Base`). From then on only
+ * `taskChanges.since` that time is subscribed to, also when the app opens
+ * again. What the screens get is the base with those changes over it, cut and
+ * sorted as `tasks.list` does it.
  *
- * A change is taken into the base, and the number moved on, only once the
+ * A change is taken into the base, and its time moved on, only once the
  * server has said it: one that an edit shows ahead of its answer may never come.
  */
 
@@ -28,10 +28,10 @@ type Answer = NonNullable<FunctionReturnType<typeof api.taskChanges.since>>;
 type Changes = Answer["changes"];
 type Client = Pick<ConvexReactClient, "watchQuery" | "query" | "connectionState" | "subscribeToConnectionState">;
 
-/** The 태스크 as they were at `seq`. */
+/** The 태스크 as they were after the change at `at`. */
 export interface Base {
   epoch: number;
-  seq: number;
+  at: bigint;
   /** When all of them were read. */
   readAt: number;
   tasks: Task[];
@@ -111,7 +111,7 @@ export function listOf(tasks: Task[], ends: Base["ends"]): Tasks {
 }
 
 /** `base` with what the server said since. The closed 태스크 no list has any more are left out. */
-function takenIn(base: Base, { changes, seq }: Answer): Base {
+function takenIn(base: Base, { changes, at }: Answer): Base {
   const tasks = changed(base.tasks, changes);
   const ends = { ...base.ends };
   const closed = CLOSED_STATUSES.flatMap((status) => {
@@ -122,7 +122,7 @@ function takenIn(base: Base, { changes, seq }: Answer): Base {
     ends[status] = placeOf(those[CLOSED_CUT - 1]);
     return those.slice(0, CLOSED_CUT);
   });
-  return { ...base, seq, tasks: [...tasks.filter(({ status }) => !isClosed(status)), ...closed], ends };
+  return { ...base, at, tasks: [...tasks.filter(({ status }) => !isClosed(status)), ...closed], ends };
 }
 
 export function createSyncedTasks(client: Client, store: BaseStore | null, now: () => number = Date.now): SyncedTasks {
@@ -138,7 +138,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     let list: Tasks | undefined;
     let leave = noop;
     let stopWaiting: (() => void) | null = null;
-    /** The changes since the base's own number are asked for, and the last answer is still to an earlier one. */
+    /** The changes since the base are asked for, and the last answer is still to an earlier one. */
     let isMoving = false;
     let isReading = false;
     const filling = new Set<Status>();
@@ -192,8 +192,9 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
           ),
         );
         // What changed while they were read is told again: the changes are asked for since before the first of them.
-        const seq = Math.min(...pages.map((page) => page.seq));
-        base = { epoch: first.epoch, seq, readAt: now(), tasks: [...tasks.values()], ends };
+        // biome-ignore lint/complexity/useMathMinMax: Math.min does not take a bigint.
+        const at = pages.map((page) => page.at).reduce((a, b) => (a < b ? a : b));
+        base = { epoch: first.epoch, at, readAt: now(), tasks: [...tasks.values()], ends };
         store?.put(base);
         answer = undefined;
         follow();
@@ -204,7 +205,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       }
     }
 
-    /** Every open 태스크 of a status, or the closed ones a list has, and the number they are at least at. */
+    /** Every open 태스크 of a status, or the closed ones a list has, and a change that all of them have. */
     async function pagesOf(status: Status) {
       const first = await client.query(api.taskChanges.page, { status });
       const tasks = [...first.tasks];
@@ -230,7 +231,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       const mine = asked;
       isMoving = true;
       // biome-ignore lint/plugin/no-uncached-query: The cache holds it through this.
-      const watch = client.watchQuery(api.taskChanges.since, { epoch: base.epoch, seq: base.seq });
+      const watch = client.watchQuery(api.taskChanges.since, { epoch: base.epoch, at: base.at });
       let isFirst = true;
       const onAnswer = () => {
         let next: Answer | null | undefined;
@@ -318,8 +319,8 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
         return;
       }
       const isStale = now() - base.readAt > REREAD_MS;
-      // Asking since the same number again would have the same answer.
-      const isAhead = answer.seq > base.seq && (answer.isCut || answer.changes.length >= TAKEN_IN_AT);
+      // Asking since the same time again would have the same answer.
+      const isAhead = answer.at > base.at && (answer.isCut || answer.changes.length >= TAKEN_IN_AT);
       if (!(isAhead || isStale)) {
         return;
       }

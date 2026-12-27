@@ -75,7 +75,13 @@ node backup/drill.ts ~/zk-note-backups/daily/prod-2026-12-25.zip
    npx convex import --deployment dependable-dragon-182 --replace-all ~/zk-note-backups/daily/prod-YYYY-MM-DD.zip
    ```
 
-5. 앱을 열어 노트, 태스크, 첨부를 본다. 로그인도 백업한 때로 돌아가므로 다시 로그인해야 할 수 있다. 그 뒤에 만든 API 토큰은 없어지고,
+5. 앱을 열기 전에, 기기에 남은 태스크 목록을 버리고 되살린 것을 모두 다시 읽게 한다. 되살리기는 바뀐 태스크를 적지 않는다(ADR-0058).
+
+   ```sh
+   npx convex run --deployment dependable-dragon-182 trackedDb:renew
+   ```
+
+6. 앱을 열어 노트, 태스크, 첨부를 본다. 로그인도 백업한 때로 돌아가므로 다시 로그인해야 할 수 있다. 그 뒤에 만든 API 토큰은 없어지고,
    그 뒤에 폐기한 토큰은 살아난다. 설정에서 다시 폐기한다.
 
 새 배포에 되살리려면 환경변수도 다시 넣는다. 백업에는 없다(`docs/ARCHITECTURE.md` §8.2.1).

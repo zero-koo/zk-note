@@ -321,21 +321,21 @@ export default defineSchema({
       filterFields: ["userId", "deletedAt"],
     }),
 
-  // The last change of each 태스크, one that is gone too, numbered 1, 2, … per
-  // 사용자 in the order they were committed (trackedDb.ts, ADR-0058).
+  // When each 태스크 was last changed, one that is gone too (trackedDb.ts,
+  // ADR-0058). By when it was committed: a change committed later never has
+  // an earlier time, as one by a clock may.
   taskChanges: defineTable({
     userId: v.id("users"),
     taskId: v.id("tasks"),
-    seq: v.number(),
+    at: v.commitTs(),
   })
     .index("by_task", ["taskId"])
-    .index("by_seq", ["userId", "seq"]),
+    .index("by_at", ["userId", "at"]),
 
-  // The number of the last change. A new `epoch` has every app read its 태스크 anew.
-  taskClocks: defineTable({
+  // A new `epoch` has every app of the 사용자 read its 태스크 anew. 0 until there is one.
+  taskEpochs: defineTable({
     userId: v.id("users"),
     epoch: v.number(),
-    seq: v.number(),
   }).index("by_user", ["userId"]),
 
   // The text of a 태스크's 상세 and 완료 조건, one per 태스크 with any, matched to

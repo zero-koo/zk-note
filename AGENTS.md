@@ -24,6 +24,10 @@ ZK-Note 레포에서 에이전트가 참고하는 규약 파일.
 
 새로 만든 것은 서버가 id 를 줄 때까지 `local-` id 를 쓴다. 쿼리와 outbox 는 둘 다 받지만, mutation 에 직접 넘기지 않는다. React key 는 `useNewIds().keyOf`, 비교는 `idOf` 로 한다.
 
+### 태스크를 쓰면 바뀐 것으로 적힌다
+
+앱은 태스크 목록에서 바뀐 것만 읽는다(ADR-0058). mutation 은 `convex/owner.ts` 의 감싼 것이나 `convex/trackedDb.ts` 의 `internalMutation` 으로 만든다. `_generated/server.js` 의 것을 바로 쓰면 바뀐 태스크가 적히지 않는다(`owner.test.ts` 가 막는다). `tasks.list` 의 답이나 태스크에 싣는 값을 바꾸면 `convex/taskChanges.ts` 와 `src/lib/synced-tasks.ts` 의 `listOf` 도 함께 바꾸고 `src/lib/device.ts` 의 `BASE_SHAPE` 를 올린다.
+
 ### 단축키는 한곳에 적는다
 
 키는 `src/lib/shortcuts.ts` 에 더하고, 듣는 곳에서는 `isPressed` 나 `keymapFor` 로, 보이는 곳에서는 `shortcutLabel` 이나 `<ShortcutHint>` 로 읽는다. 화면에 "⌘K" 같은 글을 직접 쓰지 않는다.

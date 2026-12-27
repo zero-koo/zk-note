@@ -205,6 +205,8 @@ zk-note/
 | `agentNoteChanges` | 에이전트가 노트의 제목, 태그 이름, 휴지통을 바꾼 기록과 전의 값. 30일 뒤 지운다 (ADR-0040) | `userId` |
 | `fileGrants` | 에이전트가 첨부를 주고받는 주소 하나의 허가. 주소에 든 비밀 값은 해시만 두고, 만료되면 지운다 (ADR-0041) | `userId` |
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
+| `taskChanges` | 태스크마다 마지막으로 바뀐 커밋의 시각. 앱이 바뀐 것만 읽게 한다. 지운 태스크의 것도 남는다 (ADR-0058) | `userId` |
+| `taskEpochs` | 바뀌면 앱이 태스크를 모두 다시 읽는 번호 (ADR-0058) | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |
 | `googleConnections` | 구글 연결 하나. 잠근 갱신 토큰과 마지막 문제 (ADR-0049) | `userId` |
@@ -671,6 +673,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 못 보낸 편집 (`src/lib/drafts/`) | 데스크탑: 앱 데이터 디렉터리의 파일. 웹: IndexedDB `zk-note` (ADR-0015). 떠나는 순간 못 적은 것은 `localStorage` | 지우지 않는다. 쿼리 결과의 50MB 에 함께 센다 |
 | 올리지 못한 첨부 파일 (`DraftStorage.files`) | 데스크탑: 같은 디렉터리의 `.bin` 파일. 웹: IndexedDB `zk-note-uploads` | 하나 20MB. 지우지 않는다. 첨부의 500MB 에 함께 센다 |
 | 쿼리 결과 (`src/lib/device-cache.ts`) | IndexedDB `zk-note-cache` | 50MB, 오래 안 본 것부터 지운다 |
+| 태스크 목록의 바탕 (`src/lib/synced-tasks.ts`) | IndexedDB `zk-note-tasks` (ADR-0058) | 열린 태스크 전부와 닫힌 것 상태마다 260개. 로그아웃하면 지운다 |
 | 본 이미지, 연 파일, 여기서 올린 파일 (`src/lib/attachment-files.ts`) | IndexedDB `zk-note-files` | 500MB |
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |

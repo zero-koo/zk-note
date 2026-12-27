@@ -15,16 +15,6 @@ type Db = MutationCtx["db"];
 type TaskId = Id<"tasks">;
 type UserId = Id<"users">;
 
-/** What this transaction has written of a 소유자's changes. */
-interface Written {
-  clockId: Id<"taskClocks">;
-  epoch: number;
-  seq: number;
-  count: number;
-  /** Too many to tell of one by one: `epoch` is new, and every app reads all of them again. */
-  isRenewed: boolean;
-}
-
 /**
  * `ctx` with a `db` that tells of the 태스크 it writes. One per transaction:
  * it remembers what it wrote.
@@ -41,61 +31,37 @@ export const internalMutation = ((fn: { handler: (ctx: MutationCtx, args: never)
   } as never)) as typeof untrackedInternalMutation;
 
 function trackedDb(db: Db): Db {
-  const written = new Map<UserId, Written>();
-  const rows = new Map<TaskId, Pick<Doc<"taskChanges">, "_id" | "userId">>();
+  const told = new Map<TaskId, UserId>();
+  /** Those with too many changes to tell of one by one: every app of theirs reads all of them again. */
+  const renewed = new Set<UserId>();
 
-  async function writtenOf(userId: UserId): Promise<Written> {
-    let mine = written.get(userId);
-    if (mine === undefined) {
-      const clock = await db
-        .query("taskClocks")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .unique();
-      const { epoch, seq } = clock ?? { epoch: 0, seq: 0 };
-      const clockId = clock?._id ?? (await db.insert("taskClocks", { userId, epoch, seq }));
-      mine = { clockId, epoch, seq, count: 0, isRenewed: false };
-      written.set(userId, mine);
-    }
-    return mine;
-  }
-
-  /** Gives the 태스크 the next number of its 소유자. */
   async function tell(taskId: TaskId, owner?: UserId): Promise<void> {
-    const known =
-      rows.get(taskId) ??
-      (await db
-        .query("taskChanges")
-        .withIndex("by_task", (q) => q.eq("taskId", taskId))
-        .unique());
-    const userId = known?.userId ?? owner ?? (await db.get(taskId))?.userId;
-    if (userId === undefined) {
+    // All changes of a transaction are committed at one time.
+    if (told.has(taskId)) {
       return;
     }
-    const mine = await writtenOf(userId);
-    if (mine.isRenewed) {
+    const row = await db
+      .query("taskChanges")
+      .withIndex("by_task", (q) => q.eq("taskId", taskId))
+      .unique();
+    const userId = row?.userId ?? owner ?? (await db.get(taskId))?.userId;
+    if (userId === undefined || renewed.has(userId)) {
       return;
     }
-    mine.count += 1;
-    if (mine.count > TASK_CHANGE_LIMIT) {
-      mine.isRenewed = true;
-      await db.patch(mine.clockId, { epoch: nextEpoch(mine.epoch) });
-      return;
-    }
-    mine.seq += 1;
-    // Read and written by every change, so two at once cannot both commit:
-    // a change with a lower number is always there before one with a higher.
-    await db.patch(mine.clockId, { seq: mine.seq });
-    if (known) {
-      await db.patch(known._id, { seq: mine.seq });
-      rows.set(taskId, known);
+    told.set(taskId, userId);
+    if ([...told.values()].filter((each) => each === userId).length > TASK_CHANGE_LIMIT) {
+      renewed.add(userId);
+      await renewEpoch(db, userId);
+    } else if (row) {
+      await db.patch(row._id, { at: db.vars.commitTs });
     } else {
-      rows.set(taskId, { _id: await db.insert("taskChanges", { userId, taskId, seq: mine.seq }), userId });
+      await db.insert("taskChanges", { userId, taskId, at: db.vars.commitTs });
     }
   }
 
   /** The 하위 태스크 with no 프로젝트 of their own follow the one above them (ADR-0018), and are told with it. */
   async function tellFollowers(taskId: TaskId, depth = 0): Promise<void> {
-    if (depth === TASK_DEPTH_LIMIT || [...written.values()].some(({ isRenewed }) => isRenewed)) {
+    if (depth === TASK_DEPTH_LIMIT || renewed.size > 0) {
       return;
     }
     for await (const child of db.query("tasks").withIndex("by_parent", (q) => q.eq("parentId", taskId))) {
@@ -124,7 +90,7 @@ function trackedDb(db: Db): Db {
   const patch = db.patch as (...args: Writing) => Promise<void>;
   const replace = db.replace as (...args: Writing) => Promise<void>;
   const remove = db.delete as (...args: Deleting) => Promise<void>;
-  const told = {
+  const telling = {
     async insert(table: keyof DataModel, value: never) {
       const id = await db.insert(table, value);
       if (table === "tasks") {
@@ -145,11 +111,18 @@ function trackedDb(db: Db): Db {
       await remove(...args);
     },
   };
-  return { ...db, ...told } as Db;
+  return { ...db, ...telling } as Db;
 }
 
-/** An epoch no app has seen: it differs from the last even where a backup brought an old one back. */
-const nextEpoch = (epoch: number): number => Math.max(epoch + 1, Date.now());
+async function renewEpoch(db: Db, userId: UserId): Promise<void> {
+  const row = await db
+    .query("taskEpochs")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique();
+  // One no app has seen, also where a backup brought an old one back.
+  const epoch = Math.max((row?.epoch ?? 0) + 1, Date.now());
+  await (row ? db.patch(row._id, { epoch }) : db.insert("taskEpochs", { userId, epoch }));
+}
 
 /**
  * Has every app read all its 태스크 again, once. For when `tasks` was written
@@ -160,16 +133,8 @@ const nextEpoch = (epoch: number): number => Math.max(epoch + 1, Date.now());
 export const renew = untrackedInternalMutation({
   args: {},
   handler: async (ctx) => {
-    for await (const { _id: userId } of ctx.db.query("users")) {
-      const clock = await ctx.db
-        .query("taskClocks")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .unique();
-      if (clock) {
-        await ctx.db.patch(clock._id, { epoch: nextEpoch(clock.epoch) });
-      } else {
-        await ctx.db.insert("taskClocks", { userId, epoch: nextEpoch(0), seq: 0 });
-      }
+    for await (const { _id } of ctx.db.query("users")) {
+      await renewEpoch(ctx.db, _id);
     }
   },
 });
