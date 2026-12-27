@@ -20,7 +20,10 @@ try {
   const page = await browser.newPage();
 
   /** 페이지에 그림을 띄우고 그 SVG 를 준다. `square`: 모서리까지 채운다. 기기가 스스로 모서리를 깎는 곳에 쓴다. */
-  const showIcon = async (size, { mark = size <= 32 ? "mark-small" : "mark", square = false, margin = 0 } = {}) => {
+  const showIcon = async (
+    size,
+    { mark = size <= 32 ? "mark-small" : "mark", square = false, margin = 0, shrink = 1 } = {},
+  ) => {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<style>body{margin:0}svg{display:block}</style>${source}`);
     return page.evaluate(
@@ -37,7 +40,15 @@ try {
             group.remove();
           }
         }
-        svg.querySelector("g").removeAttribute("display");
+        const drawing = svg.querySelector("g");
+        drawing.removeAttribute("display");
+        if (look.shrink !== 1) {
+          const gap = 50 * (1 - look.shrink);
+          drawing.setAttribute(
+            "transform",
+            `translate(${gap} ${gap}) scale(${look.shrink}) ${drawing.getAttribute("transform")}`,
+          );
+        }
         for (const node of svg.childNodes) {
           if (node.nodeType === Node.COMMENT_NODE) {
             node.remove();
@@ -45,7 +56,7 @@ try {
         }
         return new XMLSerializer().serializeToString(svg).replace(/\n\s*/gu, "");
       },
-      { size, mark, square, margin },
+      { size, mark, square, margin, shrink },
     );
   };
   const png = async (path, size, shape) => {
@@ -56,11 +67,12 @@ try {
   const svg = async (path, mark) => writeFileSync(path, `${await showIcon(100, { mark })}\n`);
 
   await svg(join(root, "src/components/layout/logo.svg"), "mark");
-  await svg(join(web, "favicon.svg"), "mark-favicon");
-  await png(join(web, "favicon-32.png"), 32, { mark: "mark-favicon" });
+  await svg(join(web, "favicon.svg"), "mark-small");
+  await png(join(web, "favicon-32.png"), 32);
   await png(join(web, "icon-192.png"), 192);
   await png(join(web, "icon-512.png"), 512);
-  await png(join(web, "icon-maskable-512.png"), 512, { square: true });
+  // 기기가 가운데 80% 만 남기고 자를 수 있다. 자른 뒤의 비율이 다른 아이콘과 같게 그만큼 줄인다.
+  await png(join(web, "icon-maskable-512.png"), 512, { square: true, shrink: 0.8 });
   await png(join(web, "apple-touch-icon.png"), 180, { square: true });
 
   // 설치한 앱의 아이콘을 길게 눌렀을 때의 그림(ADR-0056). Android 가 동그랗게 깎는다. 선은 icons.tsx 의 file, checks, calendar 다.
