@@ -28,10 +28,11 @@ const OWN_CHECK = '#!/bin/sh\n! git diff --cached | grep -q "MY SECRET"\n';
 
 const STORE = realpathSync("node_modules/.pnpm");
 /**
- * 훅과 아래의 테스트가 읽는 패키지가 STORE 의 어디에 있는지. node_modules 의 링크는 여기서 한 번만 읽는다. 다른 `pnpm <명령>` 이
+ * 의존성이 STORE 의 어디에 있는지. node_modules 의 링크는 여기서 한 번만 읽는다. 다른 `pnpm <명령>` 이
  * 의존성을 다시 설치하면 그 링크가 모두 지워졌다 만들어지고, 그동안 Biome 은 패키지의 타입을 읽지 못한다(zk-note#198).
  */
-const PACKAGES = ["@biomejs/biome", "@tanstack/react-router"].map((name) => ({
+const { dependencies, devDependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+const PACKAGES = Object.keys({ ...dependencies, ...devDependencies }).map((name) => ({
   name,
   place: relative(STORE, realpathSync(join("node_modules", name))),
 }));
@@ -118,7 +119,54 @@ export function useGo() {
 `,
   );
   git("add", "a.ts");
-  expect(git("commit", "-m", "막힘").said).toContain("noFloatingPromises");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("noFloatingPromises");
+});
+
+it("스코프가 없는 패키지의 타입도 읽는다", () => {
+  put(
+    "a.ts",
+    `import { ConvexClient } from "convex/browser";
+
+export function stop(url: string) {
+  const client = new ConvexClient(url);
+  client.close();
+}
+`,
+  );
+  git("add", "a.ts");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("noFloatingPromises");
+});
+
+it.each(["convex", "@biomejs/biome"])("의존성을 다시 설치하는 중이라 %s 가 없으면 막는다", (name) => {
+  rmSync(join(repo, "node_modules", name));
+  put("list.ts", "export const one = 10;\n");
+  git("add", "list.ts");
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("pnpm install");
+});
+
+it("커밋할 package.json 에 더한 의존성을 설치하지 않았으면 막는다", () => {
+  const before = inWorkTree("package.json");
+  put("package.json", before.replace('"dependencies": {', '"dependencies": {\n    "not-installed": "1.0.0",'));
+  git("add", "package.json");
+  put("package.json", before);
+  const { isDone, said } = git("commit", "-m", "막힘");
+  expect(isDone).toBe(false);
+  expect(said).toContain("not-installed");
+});
+
+it("설치하지 않은 워크트리의 커밋은 알리고 지나간다", () => {
+  rmSync(join(repo, "node_modules"), { recursive: true });
+  put("list.ts", "export const   one = 10;\n");
+  git("add", "list.ts");
+  const { isDone, said } = git("commit", "-m", "지나감");
+  expect(isDone).toBe(true);
+  expect(said).toContain("건너뜁니다");
 });
 
 it("일부만 스테이지한 파일의 나머지 변경은 커밋에 섞이지 않고 남는다", () => {
