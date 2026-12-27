@@ -84,7 +84,7 @@ test("끊긴 채 받은 글은 이 기기에 남고, 이어지면 서버에 한 
 });
 
 test("다른 앱의 말은 듣지 않는다", async ({ context, page, user }) => {
-  const other = await AndroidApp.of(context, { name: "com.example.other" });
+  const other = await AndroidApp.of(context, { site: "127.0.0.1.example.com" });
   other.waiting = [written("남의 앱")];
   await signIn(page, user);
   await untilWritable(page);
@@ -121,7 +121,8 @@ test("넣지 못한 글은 로그아웃할 때 묻는다. 남기면 다른 사�
   page,
   user,
 }) => {
-  const app = await AndroidApp.of(context);
+  // As an older Chrome names it.
+  const app = await AndroidApp.of(context, { site: "127.0.0.1/dev.zerokoo.zknote" });
   await withTodayInTrash(page, user);
   await app.save(page, written("우유", { userId: app.openedFor[0] }));
   await expect(notice(page)).toBeVisible();

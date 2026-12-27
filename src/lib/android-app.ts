@@ -6,10 +6,6 @@
  */
 
 import { useSyncExternalStore } from "react";
-import app from "../../android/app.json" with { type: "json" };
-
-/** A build for a test takes the app of the test, which has another name and the key of the machine it was made on. */
-const PACKAGE_NAME = import.meta.env.VITE_ANDROID_APP ?? app.packageName;
 
 /** For a script in <head>: Chrome may hand over the port before the app's own code is there. */
 export const KEEP_ANDROID_PORT =
@@ -22,9 +18,14 @@ let isListening = false;
 const hearers = new Set<Hear>();
 const watchers = new Set<() => void>();
 
-/** Chrome makes `origin` up of this site and the app that the site has said is its own (`assetlinks.json`). */
-const isFromApp = ({ origin, ports }: MessageEvent): boolean =>
-  origin === `android-app://${location.hostname}/${PACKAGE_NAME}` && ports.length === 1;
+/**
+ * Chrome says this only of an app that the site has said is its own (`assetlinks.json`), so there is no need to know
+ * which. An older one puts the name of the app after it.
+ */
+function isFromApp({ origin, ports }: MessageEvent): boolean {
+  const own = `android-app://${location.hostname}`;
+  return (origin === own || origin.startsWith(`${own}/`)) && ports.length === 1;
+}
 
 function connect(event: MessageEvent): void {
   if (!isFromApp(event)) {

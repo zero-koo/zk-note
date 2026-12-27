@@ -1,7 +1,6 @@
 /** The Android app as a page in it sees it (ADR-0057): a port that Chrome hands over, and what the app says and hears on it. */
 
 import type { BrowserContext, Page } from "@playwright/test";
-import app from "../android/app.json" with { type: "json" };
 
 /** As the app writes it down. */
 export interface AppCapture {
@@ -29,23 +28,23 @@ export class AndroidApp {
   /** Dies before it hears an answer. */
   isDeaf = false;
 
-  /** Pages opened from now on are in the app. `name` is that of another app. */
-  static async of(context: BrowserContext, { name = app.packageName } = {}): Promise<AndroidApp> {
+  /** Pages opened from now on are in the app of `site`, which is their own if none is given. */
+  static async of(context: BrowserContext, { site }: { site?: string } = {}): Promise<AndroidApp> {
     const self = new AndroidApp();
     await context.exposeBinding("tellAndroidApp", ({ page }, message: string) => self.#hear(page, JSON.parse(message)));
     await context.addInitScript(
-      ([packageName, sayName]) => {
+      ([host, sayName]) => {
         const { port1, port2 } = new MessageChannel();
         const world = globalThis as unknown as Record<string, (message: string) => void>;
         port1.onmessage = ({ data }) => world.tellAndroidApp(data);
         world[sayName] = (message) => port1.postMessage(message);
         // Before the app's own script, which is async, may have come.
         document.addEventListener("DOMContentLoaded", () => {
-          const origin = `android-app://${location.hostname}/${packageName}`;
+          const origin = `android-app://${host ?? location.hostname}`;
           globalThis.dispatchEvent(new MessageEvent("message", { data: "", origin, ports: [port2] }));
         });
       },
-      [name, SAY] as const,
+      [site, SAY] as const,
     );
     return self;
   }
