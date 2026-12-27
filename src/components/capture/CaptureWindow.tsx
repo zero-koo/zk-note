@@ -6,7 +6,7 @@ import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
-import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import type { CaptureTarget, CaptureWriter, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
 import { addedTo } from "~/lib/shared.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
 import { BUTTON } from "../layout/ui.ts";
@@ -15,18 +15,19 @@ import { TargetPicker } from "./TargetPicker.tsx";
 
 /** Until what was left unsaved is read into it, it is not kept, which would take the place of that. */
 type Written =
-  (UnsavedCapture & { isRead: true }) | (Omit<UnsavedCapture, "to"> & { isRead: false; to: CaptureTarget | null });
+  | (UnsavedCapture & { isRead: true; writer: CaptureWriter })
+  | (Omit<UnsavedCapture, "to"> & { isRead: false; to: CaptureTarget | null });
 
 const NOTHING: Written = { text: "", to: null, asTyped: [], isRead: false };
 
 /** What was typed before `kept` was read goes after it. */
-function readInto(written: Written, kept: UnsavedCapture | null): Written {
+function readInto(written: Written, { writer, unsaved: kept }: Awaited<ReturnType<QuickCapture["unsaved"]>>): Written {
   const to = written.to ?? kept?.to ?? "daily";
   if (kept === null || kept.text.trim() === "") {
-    return { ...written, to, isRead: true };
+    return { ...written, to, isRead: true, writer };
   }
   const text = written.text === "" ? kept.text : addedTo(kept.text, written.text);
-  return { text, to, asTyped: kept.asTyped, isRead: true };
+  return { text, to, asTyped: kept.asTyped, isRead: true, writer };
 }
 
 export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElement {
@@ -54,8 +55,8 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     (next: Written) => {
       show(next);
       if (next.isRead) {
-        const { isRead: _, ...unsaved } = next;
-        inOrder(() => capture.keepUnsaved(unsaved));
+        const { isRead: _, writer, ...unsaved } = next;
+        inOrder(() => capture.keepUnsaved(writer, unsaved));
       }
     },
     [capture, show, inOrder],
@@ -71,10 +72,10 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       }
       const kept = await capture.unsaved().catch((error: unknown) => {
         console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
-        return null;
+        return { writer: null, unsaved: null };
       });
       // Text put before a syllable being composed would break it. Once it is done, the next may have begun.
-      while (kept?.text && isInSyllable.current) {
+      while (kept.unsaved?.text && isInSyllable.current) {
         await new Promise((done) =>
           field.current?.addEventListener("compositionend", () => setTimeout(done), { once: true }),
         );
@@ -115,7 +116,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     if (text.trim() === "") {
       return close();
     }
-    if (!isRead) {
+    if (!written.isRead) {
       askedToSave.current = text;
       return;
     }
@@ -123,13 +124,14 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       return;
     }
     isSaving.current = true;
+    const { writer } = written;
     try {
-      await capture.save(captureOf(id.current, { text, to, due }));
+      await capture.save(writer, captureOf(id.current, { text, to, due }));
       id.current = crypto.randomUUID();
       setHasFailed(false);
       // Not when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
       const now = latest.current;
-      if (now.isRead) {
+      if (now.isRead && now.writer === writer) {
         write({ text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
       }
     } catch (error) {

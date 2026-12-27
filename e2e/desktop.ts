@@ -211,6 +211,11 @@ export class Desktop {
     return [...this.#files.keys()];
   }
 
+  /** As `owner_of` in src-tauri/src/capture/mod.rs. */
+  #ownerOf(writer: string | null): string {
+    return writer === null || writer === "nobody" ? this.#captureOwner : writer;
+  }
+
   async #answer(page: Page, command: string, args: Args, body?: number[]) {
     const { userId } = args;
     const mine = (names: Iterable<string>) => [...names].filter((name) => name.startsWith(`${userId}/`));
@@ -262,20 +267,20 @@ export class Desktop {
       case "capture_resume_shortcut":
         return { value: null };
       case "capture_unsaved": {
-        const unsaved = this.unsavedCapture ?? null;
+        const showing = { writer: this.#captureOwner, unsaved: this.unsavedCapture ?? null };
         await this.#unsavedRead;
-        return { value: unsaved };
+        return { value: showing };
       }
       case "capture_keep_unsaved":
-        this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
+        this.#unsavedCaptures.set(this.#ownerOf(args.writer), args.unsaved as unknown as UnsavedCapture);
         await this.#unsavedKept;
         return { value: null };
       case "capture_save":
         if (this.refusesCapture) {
           return { error: "No space left on device" };
         }
-        this.#captures.set(`${this.#captureOwner}/${args.id}`, args.value);
-        this.#unsavedCaptures.set(this.#captureOwner, { text: "", to: JSON.parse(args.value).to, asTyped: [] });
+        this.#captures.set(`${this.#ownerOf(args.writer)}/${args.id}`, args.value);
+        this.#unsavedCaptures.set(this.#ownerOf(args.writer), { text: "", to: JSON.parse(args.value).to, asTyped: [] });
         this.captureCloses += 1;
         await this.emit(SAVED_EVENT);
         return { value: null };

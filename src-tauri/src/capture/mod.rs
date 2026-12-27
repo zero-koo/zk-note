@@ -73,8 +73,13 @@ impl Kept {
         }
     }
 
-    fn keep_unsaved(&mut self, unsaved: Unsaved) {
-        self.unsaved.insert(self.writer().into(), unsaved);
+    /// Whose it is what the page has from `writer`, who may not be the one logged in by the time it gets here.
+    fn owner_of(&self, writer: Option<String>) -> String {
+        writer.filter(|id| id != NOBODY).unwrap_or_else(|| self.writer().into())
+    }
+
+    fn keep_unsaved(&mut self, writer: Option<String>, unsaved: Unsaved) {
+        self.unsaved.insert(self.owner_of(writer), unsaved);
     }
 
     fn unsaved(&self) -> Option<&Unsaved> {
@@ -82,13 +87,19 @@ impl Kept {
     }
 
     /// Where it went is kept for the next one.
-    fn clear_unsaved_text(&mut self) {
-        let writer = self.writer().to_owned();
-        if let Some(unsaved) = self.unsaved.get_mut(&writer) {
+    fn clear_unsaved_text(&mut self, writer: &str) {
+        if let Some(unsaved) = self.unsaved.get_mut(writer) {
             unsaved.text.clear();
             unsaved.as_typed.clear();
         }
     }
+}
+
+/// What the page is to show, and whose what is written there from then on is.
+#[derive(Serialize)]
+pub struct Showing {
+    writer: String,
+    unsaved: Option<Unsaved>,
 }
 
 #[derive(Default)]
@@ -222,21 +233,32 @@ pub fn capture_resume_shortcut(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn capture_unsaved(capture: State<'_, Capture>) -> Result<Option<Unsaved>, String> {
-    capture.get(|kept| kept.unsaved().cloned())
+pub fn capture_unsaved(capture: State<'_, Capture>) -> Result<Showing, String> {
+    capture.get(|kept| Showing { writer: kept.writer().into(), unsaved: kept.unsaved().cloned() })
 }
 
 #[tauri::command]
-pub fn capture_keep_unsaved(app: AppHandle, capture: State<'_, Capture>, unsaved: Unsaved) -> Result<(), String> {
-    capture.change(&app, |kept| kept.keep_unsaved(unsaved))
+pub fn capture_keep_unsaved(
+    app: AppHandle,
+    capture: State<'_, Capture>,
+    writer: Option<String>,
+    unsaved: Unsaved,
+) -> Result<(), String> {
+    capture.change(&app, |kept| kept.keep_unsaved(writer, unsaved))
 }
 
 /// Puts `value` on disk under `id`, and closes the window once it is there.
 #[tauri::command]
-pub fn capture_save(app: AppHandle, capture: State<'_, Capture>, id: String, value: String) -> Result<(), String> {
-    let writer = capture.get(|kept| kept.writer().to_owned())?;
+pub fn capture_save(
+    app: AppHandle,
+    capture: State<'_, Capture>,
+    writer: Option<String>,
+    id: String,
+    value: String,
+) -> Result<(), String> {
+    let writer = capture.get(|kept| kept.owner_of(writer))?;
     put(&captures_dir(&app)?, &writer, &id, DRAFT, value)?;
-    if let Err(e) = capture.change(&app, Kept::clear_unsaved_text) {
+    if let Err(e) = capture.change(&app, |kept| kept.clear_unsaved_text(&writer)) {
         eprintln!("capture: what was saved is kept as unsaved too: {e}");
     }
     panel::close();
@@ -300,7 +322,7 @@ mod tests {
         assert_eq!(read(&dir), Kept::default());
         let mut kept = Kept { shortcut: None, ..Kept::default() };
         kept.log_in("u1");
-        kept.keep_unsaved(unsaved("우유"));
+        kept.keep_unsaved(None, unsaved("우유"));
         write(&dir, &kept).unwrap();
         assert_eq!(read(&dir), kept);
         fs::write(dir.join("capture.json"), "{\"shortcut\":").unwrap();
@@ -324,16 +346,35 @@ mod tests {
     #[test]
     fn what_is_being_written_is_seen_by_its_writer_alone() {
         let mut kept = Kept::default();
-        kept.keep_unsaved(unsaved("아무도"));
+        kept.keep_unsaved(None, unsaved("아무도"));
         kept.log_in("u1");
         assert_eq!(kept.unsaved(), Some(&unsaved("아무도")));
-        kept.keep_unsaved(unsaved("우유"));
+        kept.keep_unsaved(None, unsaved("우유"));
         kept.log_in("u2");
         assert_eq!((kept.writer(), kept.unsaved()), ("u2", None));
         kept.log_in("u1");
         assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
-        kept.clear_unsaved_text();
+        kept.clear_unsaved_text("u1");
         assert_eq!(kept.unsaved(), Some(&unsaved("")));
+    }
+
+    #[test]
+    fn what_arrives_after_another_logged_in_is_still_its_writers() {
+        let mut kept = Kept::default();
+        kept.log_in("u1");
+        kept.log_in("u2");
+        kept.keep_unsaved(Some("u1".into()), unsaved("우유"));
+        assert_eq!(kept.unsaved(), None);
+        kept.log_in("u1");
+        assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
+    }
+
+    #[test]
+    fn what_nobody_wrote_and_arrives_late_is_whose_the_rest_is() {
+        let mut kept = Kept::default();
+        kept.log_in("u1");
+        kept.keep_unsaved(Some(NOBODY.into()), unsaved("우유"));
+        assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
     }
 
     #[test]

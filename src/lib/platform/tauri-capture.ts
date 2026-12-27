@@ -44,11 +44,12 @@ export const tauriCapture: QuickCapture = {
   onChanged: (listener) => on(SAVED_EVENT, listener),
 
   async unsaved() {
-    const { text, to, asTyped = [] } = (await call<Partial<UnsavedCapture> | null>("capture_unsaved")) ?? {};
-    return typeof text === "string" && isTarget(to) ? { text, to, asTyped } : null;
+    const { writer, unsaved } = await call<{ writer: string; unsaved: Partial<UnsavedCapture> | null }>("capture_unsaved");
+    const { text, to, asTyped = [] } = unsaved ?? {};
+    return { writer, unsaved: typeof text === "string" && isTarget(to) ? { text, to, asTyped } : null };
   },
-  keepUnsaved: (unsaved) => call("capture_keep_unsaved", { unsaved }),
-  save: ({ id, ...capture }) => call("capture_save", { id, value: JSON.stringify(capture) }),
+  keepUnsaved: (writer, unsaved) => call("capture_keep_unsaved", { writer, unsaved }),
+  save: (writer, { id, ...capture }) => call("capture_save", { writer, id, value: JSON.stringify(capture) }),
   close: () => call("capture_close"),
   onOpened: (listener) => on(OPENED_EVENT, listener),
   onOwnerChanged: (listener) => on(OWNER_EVENT, listener),
