@@ -1,0 +1,53 @@
+# 안드로이드 앱(android/, ADR-0057). 필수 체크가 아니고, android/ 와 앱이 가져다 쓰는 것이 바뀔 때만 돈다.
+# 서명하지 않는다. 휴대폰에 설치하는 파일은 오너의 맥에서 android/release.sh 로만 만든다.
+name: Android
+
+on:
+  pull_request:
+    paths: &paths
+      - android/**
+      - public/shortcut-*-192.png
+      - .github/workflows/android.yml
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: 안드로이드 앱의 빌드와 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      # 앱의 글꼴이 pretendard 패키지에서 온다.
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: 단위 테스트, 린트, 빌드
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

@@ -81,11 +81,13 @@ describe("in a repository", () => {
     expect(() => versionOf("HEAD", shallow)).toThrow();
   });
 
-  it("documents and tests alone are not worth a version, and all else is", () => {
+  it("documents, tests and the Android app are not worth a version, and all else is", () => {
     const first = commit("src/a.ts");
     commit("docs/adr/0001.md");
     commit("src/components/README.md");
     commit("src/__tests__/a.test.tsx");
+    commit("android/app/build.gradle.kts");
+    commit(".github/workflows/android.yml");
     const documented = commit("e2e/a.spec.ts");
     expect(changesApp(first, documented, dir)).toBe(false);
     expect(changesApp(first, commit("somewhere-new/a.ts"), dir)).toBe(true);

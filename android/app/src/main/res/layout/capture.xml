@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Not saved by Android as well: a long text would be too much for it, and is in the draft. -->
+    <EditText
+        android:id="@+id/input"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@null"
+        android:fontFamily="@font/pretendard"
+        android:gravity="top"
+        android:hint="@string/hint_daily"
+        android:importantForAutofill="no"
+        android:inputType="textMultiLine|textCapSentences"
+        android:lineSpacingMultiplier="1.25"
+        android:maxLines="8"
+        android:minLines="3"
+        android:padding="4dp"
+        android:saveEnabled="false"
+        android:textColor="@color/foreground"
+        android:textColorHint="@color/subtle"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/problem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:fontFamily="@font/pretendard"
+        android:padding="4dp"
+        android:textColor="@color/danger"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp">
+
+        <RadioGroup
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="@drawable/segments"
+            android:orientation="horizontal"
+            android:padding="3dp">
+
+            <RadioButton
+                android:id="@+id/to_daily"
+                style="@style/Segment"
+                android:text="@string/to_daily" />
+
+            <RadioButton
+                android:id="@+id/to_task"
+                style="@style/Segment"
+                android:text="@string/to_task" />
+        </RadioGroup>
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/save"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="@drawable/button"
+            android:fontFamily="@font/pretendard"
+            android:minWidth="64dp"
+            android:stateListAnimator="@null"
+            android:text="@string/save"
+            android:textColor="@color/save_text"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

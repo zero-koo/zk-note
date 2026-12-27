@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- `pnpm icons` 가 design/icon/icon.svg 에서 만든다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#2563EB" android:pathData="M22.5,0h55a22.5,22.5 0 0 1 22.5,22.5v55a22.5,22.5 0 0 1 -22.5,22.5h-55a22.5,22.5 0 0 1 -22.5,-22.5v-55a22.5,22.5 0 0 1 22.5,-22.5z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#A9CBFF" android:pathData="M23.25,18.75h6.625a4.5,4.5 0 0 1 4.5,4.5v6.625a4.5,4.5 0 0 1 -4.5,4.5h-6.625a4.5,4.5 0 0 1 -4.5,-4.5v-6.625a4.5,4.5 0 0 1 4.5,-4.5z" />
+        <path android:pathData="M46.875 25H75L25 75H75" android:strokeColor="#FFFFFF" android:strokeWidth="12.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
