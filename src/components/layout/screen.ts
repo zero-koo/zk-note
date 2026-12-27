@@ -22,6 +22,7 @@ export type Screen =
   | { kind: "settings" }
   | { kind: "templates" }
   | { kind: "template"; templateId: string }
+  | { kind: "write" }
   | { kind: "other" };
 
 export function screenOf(pathname: string): Screen {
@@ -73,6 +74,9 @@ export function screenOf(pathname: string): Screen {
   }
   if (first === "templates") {
     return { kind: "templates" };
+  }
+  if (first === "write") {
+    return { kind: "write" };
   }
   return { kind: "other" };
 }

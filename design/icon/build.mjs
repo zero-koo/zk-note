@@ -63,6 +63,20 @@ try {
   await png(join(web, "icon-maskable-512.png"), 512, { square: true });
   await png(join(web, "apple-touch-icon.png"), 180, { square: true });
 
+  // 설치한 앱의 아이콘을 길게 눌렀을 때의 그림(ADR-0056). Android 가 동그랗게 깎는다. 선은 icons.tsx 의 file, checks, calendar 다.
+  const shortcuts = {
+    note: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    task: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/>',
+    daily: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  };
+  for (const [name, paths] of Object.entries(shortcuts)) {
+    await page.setViewportSize({ width: 192, height: 192 });
+    await page.setContent(
+      `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#E8F0FE"><svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`,
+    );
+    await page.screenshot({ path: join(web, `shortcut-${name}-192.png`) });
+  }
+
   // iPad 의 홈 화면 앱이 켜지는 동안 보이는 그림.
   mkdirSync(join(web, "startup"), { recursive: true });
   const icon = await showIcon(256);

@@ -1,6 +1,6 @@
 /** What a 빠른 캡처 becomes, in a stored body and in an open editor (ADR-0045). */
 import { describe, expect, it } from "vitest";
-import { paragraphsOf, putAtEnd, taskOf, titleIn, withAtEnd } from "../captured.ts";
+import { captureOf, isTooLong, paragraphsOf, putAtEnd, taskOf, titleIn, withAtEnd } from "../captured.ts";
 import { openEditor } from "../editor/__tests__/editor.ts";
 import { noteExtensions } from "../editor/extensions.ts";
 
@@ -14,6 +14,26 @@ it("is a paragraph for each line, less the empty ones around it", () => {
 it("is a 태스크 named by its first line, with the rest in its 상세", () => {
   expect(taskOf(" 장보기 ")).toEqual({ title: "장보기" });
   expect(taskOf("장보기\n\n우유\n빵")).toEqual({ title: "장보기", detail: JSON.stringify([p("우유"), p("빵")]) });
+});
+
+it("is a 태스크 with all of a first line too long for a title in its 상세", () => {
+  const line = `${"가".repeat(199)}😀 끝`;
+  const { title, detail } = taskOf(`${line}\n빵`);
+  expect(title).toBe(`${"가".repeat(199)}…`);
+  expect(detail).toBe(JSON.stringify([p(line), p("빵")]));
+});
+
+it("is too long when it would fill most of a 노트", () => {
+  expect(isTooLong("가".repeat(100_000))).toBe(false);
+  expect(isTooLong("가".repeat(200_000))).toBe(true);
+  expect(isTooLong("a\n".repeat(20_000))).toBe(true);
+});
+
+it("is kept without the 기한 its title said", () => {
+  const due = { word: "내일", day: "내일", end: 2, title: "장보기", dueDate: "2026-12-28" };
+  expect(captureOf("c1", { text: " 내일 장보기\n우유", to: "task", due })).toMatchObject({
+    ...{ id: "c1", text: "장보기\n우유", to: "task", dueDate: "2026-12-28" },
+  });
 });
 
 it("has its title in the first line that is not empty, and knows where", () => {

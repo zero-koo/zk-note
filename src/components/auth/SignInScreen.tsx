@@ -12,11 +12,12 @@
  */
 
 import { useAuthActions } from "@convex-dev/auth/react";
-import { type ReactElement, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { InstallButton } from "~/components/install/InstallButton.tsx";
 import { FOCUS_RING } from "~/components/layout/ui.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { OAuthCancelledError, type OAuthFlow } from "~/lib/platform/types.ts";
+import { hasShared } from "~/lib/shared.ts";
 
 export function SignInScreen(): ReactElement {
   const { signIn } = useAuthActions();
@@ -24,6 +25,12 @@ export function SignInScreen(): ReactElement {
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const flowRef = useRef<OAuthFlow | null>(null);
+  const [isSharedWaiting, setIsSharedWaiting] = useState(false);
+  useEffect(() => {
+    void hasShared().then(setIsSharedWaiting, (sharedError: unknown) =>
+      console.error("공유한 글이 있는지 보지 못했습니다:", sharedError),
+    );
+  }, []);
 
   async function handleSignIn(): Promise<void> {
     setError(null);
@@ -82,6 +89,8 @@ export function SignInScreen(): ReactElement {
         <h1 className="text-2xl font-bold">ZK-Note</h1>
         <p className="text-muted">노트와 태스크가 한 곳에서 맞물리는 개인용 마크다운 노트.</p>
       </div>
+
+      {isSharedWaiting ? <p role="status">공유한 글을 이 기기에 두었습니다. 로그인하면 이어서 적을 수 있습니다.</p> : null}
 
       <button
         type="button"

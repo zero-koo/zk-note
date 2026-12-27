@@ -33,6 +33,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | 도우미 | 하는 일 |
 |---|---|
 | `signIn(page, user)` | 로그인한다. 같은 `user` 로 여러 브라우저에서 부르면 여러 기기가 된다 |
+| `comeBackSignedIn(page, user)` | `signIn` 과 같지만 데일리 노트가 열리기를 기다리지 않는다. 로그인한 뒤 다른 화면이 열릴 때 쓴다 |
 | `network.goOffline()` / `goOnline()` | 끊고 다시 잇는다 |
 | `network.cutBackend()` / `restoreBackend()` | 백엔드만 끊는다. 앱 파일은 받을 수 있어 페이지를 새로 열 수 있다. 네트워크 없이 켠 데스크톱 앱을 흉내 낸다 |
 | `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다. 거절된 토큰 뒤에 보낸 메시지는 서버에 닿지 않는다 |

@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as DailyRouteImport } from './routes/daily'
+import { Route as NewNoteRouteImport } from './routes/new-note'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TagsRouteImport } from './routes/tags'
+import { Route as WriteRouteImport } from './routes/write'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as CalendarIndexRouteImport } from './routes/calendar/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
@@ -45,6 +47,11 @@ const DailyRoute = DailyRouteImport.update({
   path: '/daily',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NewNoteRoute = NewNoteRouteImport.update({
+  id: '/new-note',
+  path: '/new-note',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -53,6 +60,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const TagsRoute = TagsRouteImport.update({
   id: '/tags',
   path: '/tags',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WriteRoute = WriteRouteImport.update({
+  id: '/write',
+  path: '/write',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -135,8 +147,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/capture': typeof CaptureRoute
   '/daily': typeof DailyRoute
+  '/new-note': typeof NewNoteRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
+  '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
@@ -157,8 +171,10 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/capture': typeof CaptureRoute
   '/daily': typeof DailyRoute
+  '/new-note': typeof NewNoteRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
+  '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
@@ -180,8 +196,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/capture': typeof CaptureRoute
   '/daily': typeof DailyRoute
+  '/new-note': typeof NewNoteRoute
   '/settings': typeof SettingsRoute
   '/tags': typeof TagsRoute
+  '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
@@ -204,8 +222,10 @@ export interface FileRouteTypes {
     | '/'
     | '/capture'
     | '/daily'
+    | '/new-note'
     | '/settings'
     | '/tags'
+    | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
@@ -226,8 +246,10 @@ export interface FileRouteTypes {
     | '/'
     | '/capture'
     | '/daily'
+    | '/new-note'
     | '/settings'
     | '/tags'
+    | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
@@ -248,8 +270,10 @@ export interface FileRouteTypes {
     | '/'
     | '/capture'
     | '/daily'
+    | '/new-note'
     | '/settings'
     | '/tags'
+    | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
     | '/notes/$noteId'
@@ -271,8 +295,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CaptureRoute: typeof CaptureRoute
   DailyRoute: typeof DailyRoute
+  NewNoteRoute: typeof NewNoteRoute
   SettingsRoute: typeof SettingsRoute
   TagsRoute: typeof TagsRoute
+  WriteRoute: typeof WriteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ChatChatIdRoute: typeof ChatChatIdRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
@@ -313,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DailyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/new-note': {
+      id: '/new-note'
+      path: '/new-note'
+      fullPath: '/new-note'
+      preLoaderRoute: typeof NewNoteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -325,6 +358,13 @@ declare module '@tanstack/react-router' {
       path: '/tags'
       fullPath: '/tags'
       preLoaderRoute: typeof TagsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/write': {
+      id: '/write'
+      path: '/write'
+      fullPath: '/write'
+      preLoaderRoute: typeof WriteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -439,8 +479,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CaptureRoute: CaptureRoute,
   DailyRoute: DailyRoute,
+  NewNoteRoute: NewNoteRoute,
   SettingsRoute: SettingsRoute,
   TagsRoute: TagsRoute,
+  WriteRoute: WriteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ChatChatIdRoute: ChatChatIdRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,

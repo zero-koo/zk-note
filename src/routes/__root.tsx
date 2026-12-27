@@ -5,6 +5,7 @@ import { ForgetGoogle } from "~/components/calendar/ForgetGoogle.tsx";
 import { DraftsProvider } from "~/components/drafts/DraftsProvider.tsx";
 import { FollowNames } from "~/components/drafts/new-ids.ts";
 import { ReloadGuard } from "~/components/drafts/ReloadGuard.tsx";
+import { TakeShared } from "~/components/drafts/TakeShared.tsx";
 import { AppShell } from "~/components/layout/AppShell.tsx";
 import { BootLoading, LoadingStatus } from "~/components/layout/loading.tsx";
 import { KeepDueReminder } from "~/components/reminders/KeepDueReminder.tsx";
@@ -89,6 +90,7 @@ function Page() {
             <ReloadGuard />
             <ForgetGoogle />
             <KeepDueReminder />
+            <TakeShared />
             <AppShell>
               <Outlet />
             </AppShell>

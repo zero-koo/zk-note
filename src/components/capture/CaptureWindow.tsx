@@ -1,17 +1,16 @@
 /** 빠른 캡처: one field over any app (DESIGN.md 「빠른 캡처」). Enter saves and closes, and Esc closes on what is written so far. */
 
 import { type KeyboardEvent, type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
-import { titleIn } from "~/lib/captured.ts";
+import { captureOf, titleIn } from "~/lib/captured.ts";
 import { stillAsTyped } from "~/lib/due-in-title.ts";
 import { isComposing, newPresses } from "~/lib/keyboard.ts";
 import { known } from "~/lib/known.ts";
 import { localDate } from "~/lib/local-date.ts";
-import type { CaptureTarget, QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
+import type { QuickCapture, UnsavedCapture } from "~/lib/platform/types.ts";
 import { isPressed, shortcutLabel } from "~/lib/shortcuts.ts";
-import { BUTTON, SEGMENTS, segmentLook } from "../layout/ui.ts";
+import { BUTTON } from "../layout/ui.ts";
 import { DueChip, useDueInTitle } from "../tasks/use-due-in-title.tsx";
-
-const TARGETS: Record<CaptureTarget, string> = { daily: "오늘 노트", task: "태스크" };
+import { TargetPicker } from "./TargetPicker.tsx";
 
 const NOTHING: UnsavedCapture = { text: "", to: "daily", asTyped: [] };
 
@@ -81,9 +80,7 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     }
     isSaving.current = true;
     try {
-      const at = new Date();
-      const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate, dueTime: due.dueTime };
-      await capture.save({ id: id.current, text, to, date: localDate(at), at: at.getTime(), ...said });
+      await capture.save(captureOf(id.current, { text, to, due }));
       id.current = crypto.randomUUID();
       setHasFailed(false);
       // Null when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
@@ -166,22 +163,13 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
         </p>
       ) : null}
       <footer className="flex shrink-0 items-center gap-[12px]">
-        <fieldset aria-label="넣을 곳" className={`min-w-auto ${SEGMENTS}`}>
-          {(Object.keys(TARGETS) as CaptureTarget[]).map((target) => (
-            <button
-              key={target}
-              type="button"
-              aria-pressed={to === target}
-              onClick={() => {
-                write({ text, to: target });
-                field.current?.focus();
-              }}
-              className={segmentLook(to === target)}
-            >
-              {TARGETS[target]}
-            </button>
-          ))}
-        </fieldset>
+        <TargetPicker
+          chosen={to}
+          onChoose={(target) => {
+            write({ text, to: target });
+            field.current?.focus();
+          }}
+        />
         <p id={keysId} className="ml-auto text-[12px] text-subtle">
           {shortcutLabel("captureTarget")} 넣을 곳 · {shortcutLabel("captureLineBreak")} 줄 바꿈 · {shortcutLabel("close")}{" "}
           닫기

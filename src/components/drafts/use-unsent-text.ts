@@ -16,7 +16,8 @@ export type UnsentField =
   | "asTyped"
   | "project"
   | "template"
-  | "token";
+  | "token"
+  | "capture";
 
 export interface UnsentText {
   text: string;

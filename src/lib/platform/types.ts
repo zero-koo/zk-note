@@ -109,12 +109,20 @@ export interface Capture {
   dueTime?: string;
 }
 
+/** What was written to go into a 노트 or 태스크, and is not in it yet. */
+export interface WaitingCaptures {
+  /** Oldest first. From here on what is written in the 빠른 캡처 window while logged out is this 사용자's. */
+  waiting: (userId: string) => Promise<Capture[]>;
+  remove: (userId: string, id: string) => Promise<void>;
+  onSaved: (listener: () => void) => () => void;
+}
+
 /**
  * 빠른 캡처 (ADR-0045): a small window over any app, opened by a shortcut. It
  * only keeps what is written on this device. The main window puts that into
  * the 노트 and 태스크, so that one page alone writes them.
  */
-export interface QuickCapture {
+export interface QuickCapture extends WaitingCaptures {
   /** As `src/lib/global-shortcut.ts` writes keys. Null when it is off. */
   shortcut: () => Promise<{ keys: string | null; problem: ShortcutProblem | null }>;
   /** Null turns it off. With a problem, the one before stays. */
@@ -122,11 +130,6 @@ export interface QuickCapture {
   /** Pressing it does nothing until it is resumed. */
   pauseShortcut: () => Promise<void>;
   resumeShortcut: () => Promise<void>;
-
-  /** Oldest first. From here on what is written while logged out is this 사용자's. */
-  waiting: (userId: string) => Promise<Capture[]>;
-  remove: (userId: string, id: string) => Promise<void>;
-  onSaved: (listener: () => void) => () => void;
 
   /** For the window itself. What this 사용자 wrote there and has not saved, with where the last one went. */
   unsaved: () => Promise<UnsavedCapture | null>;

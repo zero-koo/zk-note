@@ -1,6 +1,7 @@
 /**
  * Keeps the app shell, the page and the files in /assets but the fonts to choose from (ADR-0033), so that the app opens with no network (ADR-0031).
  * Everything else goes to the network as if this were not here: Convex, 첨부, and the way back from Google.
+ * It keeps a text shared from another app on this device, and opens 적기 (ADR-0056).
  * It also shows the 마감 알림 the server pushes, and opens the app on what they tell of (ADR-0048).
  *
  * `plugin.ts` turns this into /sw.js, with the files of that build written into it.
@@ -29,6 +30,9 @@ const OPEN_DUE = "open-due";
 /** What a page that can open one 태스크 answers with. One from before says `true`, and opens all that is due. */
 const OPENS_TASKS = "opens-tasks";
 const DUE_PAGE = "/tasks?due=byToday";
+/** These two must match those of the same names in src/lib/shared.ts. */
+const SHARED_CACHE = "zk-note-shared";
+const SHARE_PATH = "/api/share";
 /** A page put to sleep does not answer. A press lets the worker open a window for a second in Firefox. */
 const PAGE_MS = 400;
 
@@ -51,6 +55,10 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
+  if (request.method === "POST" && origin === self.location.origin && pathname === SHARE_PATH) {
+    event.respondWith(keepShared(request));
+    return;
+  }
   if (request.method !== "GET" || origin !== self.location.origin) {
     return;
   }
@@ -63,6 +71,22 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(kept(pathname, request));
   }
 });
+
+/** The text stays on this device: 적기 takes it from there, once someone is logged in (src/lib/shared.ts). */
+async function keepShared(request: Request): Promise<Response> {
+  const unread = request.clone();
+  try {
+    const form = await request.formData();
+    const [title, text, url] = ["title", "text", "url"].map((name) => form.get(name) ?? "");
+    const cache = await caches.open(SHARED_CACHE);
+    await cache.put(`/shared/${crypto.randomUUID()}`, Response.json({ title, text, url }));
+    return Response.redirect("/write", 303);
+  } catch (error) {
+    console.error("공유한 글을 이 기기에 두지 못했습니다:", error);
+    // Its page tries once more, and else shows the text to be copied (api/share.ts).
+    return fetch(unread);
+  }
+}
 
 /**
  * The page of the version that came last, though this worker may be of one before: the browser lets the new worker in
