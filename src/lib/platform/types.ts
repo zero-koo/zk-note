@@ -116,8 +116,8 @@ export interface WaitingCaptures {
   /** Every one on this device, another tab's too, oldest first. */
   all: (userId: string) => Promise<Capture[]>;
   remove: (userId: string, id: string) => Promise<void>;
-  /** Told when one is saved, and when another tab removes one. */
-  onSaved: (listener: () => void) => () => void;
+  /** When one is saved, or another tab has removed one. */
+  onChanged: (listener: () => void) => () => void;
 }
 
 /**

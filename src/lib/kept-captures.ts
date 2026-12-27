@@ -70,7 +70,7 @@ export const keptCaptures: WaitingCaptures = {
     claims.get(key)?.release();
     claims.delete(key);
   },
-  onSaved(listener) {
+  onChanged(listener) {
     // Discarded in another tab, one must not go in from here.
     const onStorage = ({ key, newValue }: StorageEvent) => {
       if (key?.startsWith(PREFIX) && newValue === null) {

@@ -41,7 +41,7 @@ export const tauriCapture: QuickCapture = {
   // The app has one main window, and no tabs.
   all: waiting,
   remove: (userId, id) => call("captures_remove", { userId, id }),
-  onSaved: (listener) => on(SAVED_EVENT, listener),
+  onChanged: (listener) => on(SAVED_EVENT, listener),
 
   async unsaved() {
     const { text, to, asTyped = [] } = (await call<Partial<UnsavedCapture> | null>("capture_unsaved")) ?? {};

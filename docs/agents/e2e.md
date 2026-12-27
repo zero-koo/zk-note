@@ -39,7 +39,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `network.expireNextTokens(n)` | 서버가 `n` 번 거절할 때까지 토큰이 만료된 채로 닿는다. 오래 끊겼다 돌아온 기기를 흉내 낸다. 거절된 토큰 뒤에 보낸 메시지는 서버에 닿지 않는다 |
 | `network.loseNextRefusal()` | 토큰을 거절하는 답이 한 번 사라진다. 브라우저에는 연결이 끊긴 것만 보인다 |
 | `network.failRefreshes()` / `allowRefreshes()` | 소켓은 붙는데 토큰을 새로 받는 요청만 실패한다 |
-| `logOut(page)` | 로그아웃하고, 로그아웃이 페이지를 새로 열 때까지 기다린다. 못 보낸 편집을 묻는 창에서 답할 때는 그 클릭을 `act` 로 준다 |
+| `logOut(page)` | 로그아웃하고, 로그아웃이 페이지를 새로 열 때까지 기다린다. 로그아웃 전에 묻는 창에서 답할 때는 그 클릭을 `act` 로 준다 |
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르기만 하고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다. 페이지를 새로 연 뒤 「연결된 채 답만 늦는 것」을 보려면 프로젝트 화면의 「새 프로젝트 이름」 칸이 풀리기를 먼저 기다린다. 그 전에 붙잡으면 앱은 3초 뒤 끊긴 것으로 본다 |

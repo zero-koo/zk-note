@@ -8,11 +8,12 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog.tsx";
 import type { Capture } from "~/lib/platform/types.ts";
-import { dayLabel } from "./day-label.ts";
+import { dayTitle } from "./day-label.ts";
 
-export interface UnsentShown {
+/** What logging out would leave on this device. */
+export interface Unsent {
   hasEdits: boolean;
-  captures: Capture[];
+  captures: readonly { capture: Capture }[];
 }
 
 /** Asks what becomes of edits that have not reached the backend, and of text saved in 빠른 캡처 or 적기 and not put in. */
@@ -22,8 +23,7 @@ export function LogoutDialog({
   onKeep,
   onDiscard,
 }: {
-  /** Null while it does not ask. */
-  unsent: UnsentShown | null;
+  unsent: Unsent | null;
   onClose: () => void;
   onKeep: () => void;
   /** Rejects when not all could be deleted; the dialog then stays. */
@@ -60,7 +60,7 @@ export function LogoutDialog({
   );
 }
 
-function WhatIsUnsent({ hasEdits, captures }: UnsentShown): ReactElement {
+function WhatIsUnsent({ hasEdits, captures }: Unsent): ReactElement {
   return (
     <>
       <AlertDialogTitle>
@@ -71,30 +71,24 @@ function WhatIsUnsent({ hasEdits, captures }: UnsentShown): ReactElement {
           ? "남겨 두면 노트와 태스크를 만들고 고치고 옮긴 것과 넣은 첨부는 이 기기에서 같은 계정으로 다시 로그인할 때 저장합니다. 댓글 같은 다른 변경과 이 기기에 두지 못하고 올리는 중인 첨부는 남지 않습니다. 버린 편집은 되돌릴 수 없습니다."
           : "남겨 두면 이 기기에서 같은 계정으로 다시 로그인할 때 넣습니다. 버린 글은 되돌릴 수 없습니다."}
       </AlertDialogDescription>
-      {captures.length > 0 ? <Captures captures={captures} isAlone={!hasEdits} /> : null}
-    </>
-  );
-}
-
-function Captures({ captures, isAlone }: { captures: Capture[]; isAlone: boolean }): ReactElement {
-  return (
-    <>
-      {isAlone ? null : (
+      {hasEdits && captures.length > 0 ? (
         <p className="mt-[12px] text-[13px] leading-[1.6] text-muted">
           아직 노트에 넣지 못한 글 {captures.length}개도 함께 남기거나 버립니다.
         </p>
-      )}
-      <ul
-        aria-label="넣지 못한 글"
-        className="mt-[12px] max-h-[200px] divide-y divide-border overflow-y-auto rounded-md border border-border"
-      >
-        {captures.map(({ id, date, text }) => (
-          <li key={id} className="px-[12px] py-[8px]">
-            <p className="text-[12px] text-subtle">{dayLabel(date, "none")}</p>
-            <p className="line-clamp-3 whitespace-pre-line text-[13px] leading-[1.5] wrap-anywhere">{text.trim()}</p>
-          </li>
-        ))}
-      </ul>
+      ) : null}
+      {captures.length > 0 ? (
+        <ul
+          aria-label="넣지 못한 글"
+          className="mt-[12px] max-h-[200px] divide-y divide-border overflow-y-auto rounded-md border border-border"
+        >
+          {captures.map(({ capture: { id, date, text } }) => (
+            <li key={id} className="px-[12px] py-[8px]">
+              <p className="text-[12px] text-subtle">{dayTitle(date)}</p>
+              <p className="line-clamp-3 whitespace-pre-line text-[13px] leading-[1.5] wrap-anywhere">{text.trim()}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </>
   );
 }

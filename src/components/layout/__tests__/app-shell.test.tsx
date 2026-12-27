@@ -469,7 +469,7 @@ describe("AppShell", () => {
         keepCapture("user", capture("우유"));
         await logOut();
         const asked = within(await askedAlone());
-        expect(asked.getByRole("listitem").textContent).toBe("12월 14일우유");
+        expect(asked.getByRole("listitem").textContent).toMatch(/12월 14일.*우유$/u);
         expect(signOut).not.toHaveBeenCalled();
 
         keepCapture("user", capture("나중에 적은 글"));
@@ -494,6 +494,31 @@ describe("AppShell", () => {
         const asked = within(await dialog());
         expect(asked.getByText("아직 노트에 넣지 못한 글 1개도 함께 남기거나 버립니다.")).toBeTruthy();
         expect(asked.getByRole("listitem").textContent).toContain("우유");
+      });
+
+      it("leaves what another tab has not sent when it was not told of that", async () => {
+        const other = await testDrafts(storage);
+        other.outbox.changeBody("n1" as Id<"notes">, "회의", "다른 탭의 글", { version: 1, saveKey: "k1" });
+        await other.outbox.untilKept();
+        keepCapture("user", capture("우유"));
+        await logOut();
+        fireEvent.click(within(await askedAlone()).getByRole("button", { name: "버리고 로그아웃" }));
+        await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+        expect(await keptIds()).toEqual([]);
+        expect(JSON.stringify(await storage.list("user"))).toContain("다른 탭의 글");
+      });
+
+      it("stays signed in, with the edits, when it could not be deleted", async () => {
+        online = false;
+        edit();
+        keepCapture("user", capture("우유"));
+        await logOut();
+        const remove = vi.spyOn(keptCaptures, "remove").mockRejectedValueOnce(new Error("disk"));
+        fireEvent.click(within(await dialog()).getByRole("button", { name: "버리고 로그아웃" }));
+        expect((await screen.findByRole("alert")).textContent).toContain("로그아웃하지 않았습니다");
+        remove.mockRestore();
+        expect(reload).not.toHaveBeenCalled();
+        expect(await kept()).toBe("쓰던 글");
       });
 
       it("does not ask about another 사용자's", async () => {

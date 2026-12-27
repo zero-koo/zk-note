@@ -38,7 +38,7 @@ it("shows all of a 사용자's to any tab, and takes away what another tab has",
   one.keepCapture("other", capture("남의 것", 0));
   await idsIn(one);
   const looks = vi.fn();
-  const stop = one.keptCaptures.onSaved(looks);
+  const stop = one.keptCaptures.onChanged(looks);
   expect((await two.keptCaptures.all("user")).map(({ id }) => id)).toEqual(["우유", "빵"]);
 
   await two.keptCaptures.remove("user", "우유");
