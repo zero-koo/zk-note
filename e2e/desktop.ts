@@ -36,6 +36,7 @@ export class Desktop {
   readonly #files = new Map<string, number[]>();
   #download = Promise.resolve();
   #filePut = Promise.resolve();
+  #unsavedRead = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
   /** Whether it has said so (src-tauri/src/quit.rs). */
@@ -181,6 +182,15 @@ export class Desktop {
     return arrive;
   }
 
+  /** What was left unsaved in the 빠른 캡처 takes until the returned function is called to be read. */
+  slowUnsaved(): () => void {
+    let arrive = () => {};
+    this.#unsavedRead = new Promise((resolve) => {
+      arrive = resolve;
+    });
+    return arrive;
+  }
+
   /** The edits not sent yet, in the app's own directory. Without the real ids of things made here, which stay. */
   get drafts(): string[] {
     return [...this.#drafts].filter(([key]) => !key.includes("/made-")).map(([, value]) => value);
@@ -240,8 +250,11 @@ export class Desktop {
       case "capture_pause_shortcut":
       case "capture_resume_shortcut":
         return { value: null };
-      case "capture_unsaved":
-        return { value: this.#unsavedCaptures.get(this.#captureOwner) ?? null };
+      case "capture_unsaved": {
+        const unsaved = this.unsavedCapture ?? null;
+        await this.#unsavedRead;
+        return { value: unsaved };
+      }
       case "capture_keep_unsaved":
         this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
         return { value: null };
