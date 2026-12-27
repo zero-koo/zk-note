@@ -51,6 +51,7 @@ export class Host {
   readonly log: string[] = [];
   readonly #server: Server;
   readonly #dir: string;
+  readonly #held = new Map<string, Promise<void>>();
 
   private constructor(server: Server, dir: string) {
     this.#server = server;
@@ -68,13 +69,27 @@ export class Host {
         response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
         return;
       }
-      const { status, type, body } = host.#answer(new URL(request.url!, "http://host").pathname);
+      const { pathname } = new URL(request.url!, "http://host");
+      await host.#held.get(pathname);
+      const { status, type, body } = host.#answer(pathname);
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "public, max-age=0, must-revalidate" }).end(body);
     });
     await new Promise<void>((listening) => server.listen(port, "127.0.0.1", listening));
     host = new Host(server, dir);
     host.deployFirst();
     return host;
+  }
+
+  /** The answers for `path` wait, until what this returns is called. */
+  hold(path: string): () => void {
+    let letThrough = () => {};
+    this.#held.set(
+      path,
+      new Promise((through) => {
+        letThrough = through;
+      }),
+    );
+    return letThrough;
   }
 
   /** The version it started with, once more after `deploy`: a rollback. */
