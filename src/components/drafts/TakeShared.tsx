@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useConnection } from "~/lib/connection.tsx";
 import { addedTo, takeShared } from "~/lib/shared.ts";
+import { copyTexts } from "~/lib/text-backup.ts";
 import { isTextKept, readText, unsentKey, writeText } from "~/lib/unsent-text.ts";
 import { useDrafts } from "./drafts-context.ts";
 
@@ -18,10 +19,19 @@ export function TakeShared(): null {
       return;
     }
     const key = unsentKey(userId, "capture");
-    const taking = takeShared((shared) => {
+    const taking = takeShared(async (shared) => {
       const text = addedTo(readText(key), shared);
       writeText(key, text);
-      return isTextKept(key, text);
+      if (!isTextKept(key, text)) {
+        return false;
+      }
+      try {
+        await copyTexts();
+        return true;
+      } catch (error) {
+        console.error("공유한 글의 사본을 이 기기에 남기지 못했습니다:", error);
+        return false;
+      }
     });
     void taking
       .then((wasAny) => {

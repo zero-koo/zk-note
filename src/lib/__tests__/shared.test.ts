@@ -23,6 +23,12 @@ describe("the text of what was shared", () => {
     expect(addedTo("", "우유")).toBe("우유");
     expect(addedTo("쓰던 글", "")).toBe("쓰던 글");
   });
+
+  it("goes in once when the app ended before it was let go of", () => {
+    expect(addedTo("우유", "우유")).toBe("우유");
+    expect(addedTo("쓰던 글\n\n우유\n", "우유")).toBe("쓰던 글\n\n우유");
+    expect(addedTo("바나나우유", "우유")).toBe("바나나우유\n\n우유");
+  });
 });
 
 describe("the page for a device without the service worker", () => {

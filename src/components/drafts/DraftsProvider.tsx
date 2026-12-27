@@ -28,6 +28,7 @@ import { usePlatform } from "~/lib/platform/index.tsx";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useStandIn, useWarmed } from "~/lib/query-cache.tsx";
 import { hasUnsubmitted } from "~/lib/reload.ts";
 import { untilSent, useHasUnsentEdits, useKeptMutation } from "~/lib/session-client.ts";
+import { copyTextsNow, restoreTexts } from "~/lib/text-backup.ts";
 import { uploadFile } from "~/lib/upload-file.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
@@ -162,12 +163,15 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
   useEffect(() => {
     let isOver = false;
     let opened: Drafts | null = null;
+    // Before a field is on the page, whichever 사용자 the texts are of.
+    const restored = restoreTexts();
     void openDrafts(platform.drafts, userId)
       .catch((error: unknown) => {
         console.error("임시 저장소를 열지 못했습니다:", error);
         return openDrafts(refusingDraftStorage, userId);
       })
-      .then((found) => {
+      .then(async (found) => {
+        await restored;
         if (isOver) {
           return found.outbox.close();
         }
@@ -276,6 +280,7 @@ function UnsentNotice(): ReactElement {
   useEffect(() => {
     const leave = () => {
       writeTyped();
+      copyTextsNow();
       outbox.keepNow();
       outbox.flush();
     };

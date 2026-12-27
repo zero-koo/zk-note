@@ -7,30 +7,33 @@
  * another tab writes to the same one. The last typed is what is kept.
  */
 import { forgetAtOnce, keepAtOnce, keysUnder } from "./kept-at-once.ts";
-
-const PREFIX = "zk-note.unsent.";
+import { FIELD_TEXTS, textChanged } from "./text-backup.ts";
 
 /** By 사용자 too: a session can end without a logout, and another 사용자 log in then. */
-export const unsentKey = (userId: string, field: string): string => `${PREFIX}${userId}.${field}`;
+export const unsentKey = (userId: string, field: string): string => `${FIELD_TEXTS}${userId}.${field}`;
 
 const keptText = (key: string): string => localStorage.getItem(key) ?? "";
 
+export const isTextKept = (key: string, text: string): boolean => keptText(key) === text;
+
 /** Keeps `text` under `key`, or lets go of what is there when it is `""`. False when there was no room. */
 export function keepText(key: string, text: string): boolean {
+  if (text === "" && isTextKept(key, text)) {
+    return true;
+  }
   try {
     if (text === "") {
       forgetAtOnce(key);
     } else {
       keepAtOnce(key, text);
     }
+    textChanged(key);
     return true;
   } catch (error) {
     console.error("쓰다 만 글을 이 기기에 남기지 못했습니다:", error);
     return false;
   }
 }
-
-export const isTextKept = (key: string, text: string): boolean => keptText(key) === text;
 
 /** The texts of the fields on the page, and those there was no room for. */
 const shown = new Map<string, string>();
@@ -118,7 +121,7 @@ export function watchText(key: string, watcher: () => void): () => void {
 export const hasUnkeptText = (): boolean => [...shown].some(([key, text]) => text.trim() !== "" && !isTextKept(key, text));
 
 export function forgetUnsentTexts(): void {
-  for (const key of keysUnder(PREFIX)) {
+  for (const key of keysUnder(FIELD_TEXTS)) {
     localStorage.removeItem(key);
   }
 }

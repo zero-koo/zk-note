@@ -28,6 +28,7 @@ import { endDueReminder } from "./due-reminder.ts";
 import { forgetRecentEmojis } from "./emoji/recent.ts";
 import { forgetGroupsOpen } from "./group-open.ts";
 import { reload } from "./reload.ts";
+import { forgetTextCopies } from "./text-backup.ts";
 import { forgetUnsentTexts } from "./unsent-text.ts";
 
 const SIGNING_OUT_KEY = "zk-note.signing-out";
@@ -42,12 +43,14 @@ export function forgetLastUser(): void {
   forgetGroupsOpen();
 }
 
-function dropSession(url: string): void {
+/** At once, but for the copies of what was typed, which the answer waits for. */
+function dropSession(url: string): Promise<void> {
   dropTokens(url);
   forgetLastUser();
   forgetUnsent();
   forgetUnsentTexts();
   void endDueReminder();
+  return forgetTextCopies();
 }
 
 /**
@@ -68,7 +71,7 @@ export function useSignOut(
       await atMost(signOut());
     }
     await beforeReload();
-    dropSession(url);
+    await atMost(dropSession(url));
     // The auth library, too, asks whether to leave the page while it refreshes. This does not.
     reload();
   };
@@ -79,7 +82,7 @@ export function finishSignOut(url: string): void {
   if (localStorage.getItem(SIGNING_OUT_KEY) === null) {
     return;
   }
-  dropSession(url);
+  void dropSession(url);
   localStorage.removeItem(SIGNING_OUT_KEY);
 }
 
