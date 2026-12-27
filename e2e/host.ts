@@ -4,11 +4,12 @@
  */
 
 import { cpSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
 import type { Page } from "@playwright/test";
+import { POST } from "../api/share.ts";
 import { writeServiceWorker } from "../service-worker/plugin.ts";
 
 const BUILD = resolve(import.meta.dirname, "../.e2e/app/client");
@@ -40,6 +41,8 @@ export class Host {
   readonly url: string;
   /** Paths asked for since the last deployment. */
   requests: string[] = [];
+  /** All of every address asked for since it started, as the log of Vercel has them. */
+  readonly log: string[] = [];
   readonly #server: Server;
   readonly #dir: string;
 
@@ -52,7 +55,13 @@ export class Host {
   static async start(port = 0): Promise<Host> {
     const dir = mkdtempSync(join(tmpdir(), "zk-note-host-"));
     let host: Host;
-    const server = createServer((request, response) => {
+    const server = createServer(async (request, response) => {
+      host.log.push(`${request.method} ${request.url}`);
+      if (request.method === "POST") {
+        const answer = await host.#post(request);
+        response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
+        return;
+      }
       const { status, type, body } = host.#answer(new URL(request.url!, "http://host").pathname);
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "public, max-age=0, must-revalidate" }).end(body);
     });
@@ -67,6 +76,18 @@ export class Host {
     rmSync(this.#dir, { recursive: true });
     cpSync(BUILD, this.#dir, { recursive: true });
     this.requests = [];
+  }
+
+  /** Vercel takes one only where there is a function. */
+  async #post(request: IncomingMessage): Promise<Response> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) {
+      chunks.push(chunk as Buffer);
+    }
+    const headers = { "Content-Type": request.headers["content-type"] ?? "" };
+    return request.url === "/api/share"
+      ? await POST(new Request(`${this.url}${request.url}`, { method: "POST", headers, body: Buffer.concat(chunks) }))
+      : new Response(null, { status: 405 });
   }
 
   #answer(path: string): { status: number; type: string; body: Buffer | string } {

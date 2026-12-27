@@ -259,6 +259,8 @@ function useCrumbs(screen: Screen): Crumbs {
       const template = templates?.find(({ _id }) => _id === screen.templateId);
       return { parent: TEMPLATES, current: template?.name ?? (templates === undefined ? "" : MISSING) };
     }
+    case "write":
+      return { current: "적기" };
     case "other":
       return { current: "ZK-Note" };
   }

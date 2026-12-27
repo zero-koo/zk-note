@@ -3,6 +3,9 @@
 import type { Editor } from "@tiptap/core";
 import type { DocNode } from "../../convex/noteDoc.ts";
 import type { NewTaskValues } from "./drafts/edits.ts";
+import type { DueInTitle } from "./due-in-title.ts";
+import { localDate } from "./local-date.ts";
+import type { Capture, CaptureTarget } from "./platform/types.ts";
 
 const linesOf = (text: string): string[] => text.trim().split("\n");
 
@@ -16,11 +19,36 @@ const paragraphOf = (line: string): DocNode =>
 
 export const paragraphsOf = (text: string): DocNode[] => linesOf(text).map(paragraphOf);
 
-/** The first line is its title, and the rest its 상세. */
+/** Longer, a first line is a paragraph that was shared or pasted, and no title. */
+const TITLE_MAX = 200;
+/** What is left of an emoji cut in two, which Convex refuses. */
+const HALF_LETTER = /[\uD800-\uDBFF]$/u;
+const isTitle = (line: string): boolean => line.length <= TITLE_MAX;
+
+/** Where a 기한 may be said in what is being written: the title of a 태스크, if it has one. */
+export function dueSourceIn(text: string, to: CaptureTarget): string | null {
+  const { title } = titleIn(text);
+  return to === "task" && isTitle(title) ? title : null;
+}
+
+/** The first line is its title, and the rest its 상세, which has all of it when that line is too long for one. */
 export function taskOf(text: string): NewTaskValues {
-  const [title, ...rest] = linesOf(text);
-  const detail = rest.join("\n").trim();
+  const [first, ...rest] = linesOf(text);
+  const title = isTitle(first) ? first : `${first.slice(0, TITLE_MAX).replace(HALF_LETTER, "")}…`;
+  const detail = (isTitle(first) ? rest.join("\n") : text).trim();
   return { title: title.trim(), ...(detail !== "" && { detail: JSON.stringify(paragraphsOf(detail)) }) };
+}
+
+/** Less than the 1MB a 노트 may have, which there may be much of already. */
+const MAX_BYTES = 500_000;
+export const isTooLong = (text: string): boolean => new Blob([JSON.stringify(paragraphsOf(text))]).size > MAX_BYTES;
+
+/** What is kept to be put in. `due` is what the title said, which it then is without. */
+export function captureOf(id: string, { text, to, due }: { text: string; to: CaptureTarget; due?: DueInTitle }): Capture {
+  const at = new Date();
+  const { title, from } = titleIn(text);
+  const said = due && { text: due.title + text.slice(from + title.length), dueDate: due.dueDate, dueTime: due.dueTime };
+  return { id, text, to, date: localDate(at), at: at.getTime(), ...said };
 }
 
 const isEmptyLine = (block?: DocNode) => block?.type === "paragraph" && !block.content?.length;

@@ -22,6 +22,7 @@ import { attachmentOf, lookedUp, NEW_BODY, noteOf, overlayOf, taskPageOf, withDa
 import { refusingDraftStorage } from "~/lib/drafts/storage.ts";
 import { keepStorage } from "~/lib/keep-storage.ts";
 import { untilOnDisk } from "~/lib/kept-at-once.ts";
+import { keptCaptures } from "~/lib/kept-captures.ts";
 import { writeTyped } from "~/lib/leaving.ts";
 import { usePlatform } from "~/lib/platform/index.tsx";
 import { OverlayContext, useKeep, useLeaveRoom, useQuery, useStandIn, useWarmed } from "~/lib/query-cache.tsx";
@@ -198,7 +199,8 @@ function UserDrafts({ userId, children }: { userId: string; children: ReactNode 
         {children}
         <PutLeftFilesIn />
         <KeepUpKept />
-        {platform.capture ? <PutCapturesIn capture={platform.capture} /> : null}
+        {platform.capture ? <PutCapturesIn capture={platform.capture} name="빠른 캡처" /> : null}
+        <PutCapturesIn capture={keptCaptures} name="적은 글" />
       </WithUnsentEdits>
       <LostFilesNotice />
       {copies.length > 0 && <CopyNotice copies={copies} onDismiss={() => setCopies([])} />}

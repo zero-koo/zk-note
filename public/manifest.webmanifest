@@ -13,5 +13,28 @@
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "새 노트",
+      "url": "/new-note",
+      "icons": [{ "src": "/shortcut-note-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "새 태스크",
+      "url": "/write?to=task",
+      "icons": [{ "src": "/shortcut-task-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "오늘 노트",
+      "url": "/daily",
+      "icons": [{ "src": "/shortcut-daily-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "/api/share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

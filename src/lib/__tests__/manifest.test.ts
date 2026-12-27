@@ -20,8 +20,15 @@ describe("the manifest", () => {
     expect(purposes).toEqual(expect.arrayContaining(["192x192 any", "512x512 any", "512x512 maskable"]));
   });
 
+  it("has shared text sent in no address", () => {
+    const { action, method, params } = manifest.share_target;
+    expect([action, method]).toEqual(["/api/share", "POST"]);
+    expect(params).toEqual({ title: "title", text: "text", url: "url" });
+  });
+
   it("names icons that are there, in the size it says", () => {
-    for (const { src, sizes } of manifest.icons) {
+    const ofShortcuts = manifest.shortcuts.flatMap(({ icons }: { icons: object[] }) => icons);
+    for (const { src, sizes } of [...manifest.icons, ...ofShortcuts]) {
       expect(sizeOf(at(`public${src}`))).toBe(sizes);
     }
   });

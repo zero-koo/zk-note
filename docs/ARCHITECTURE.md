@@ -98,6 +98,8 @@ zk-note/
 │   ├── Cargo.toml
 │   └── build.rs
 │
+├── api/share.ts                   # Vercel 함수: 서비스 워커가 없을 때 공유한 글을 받는다 (ADR-0056)
+│
 ├── convex/                        # Convex 백엔드 (모든 플랫폼 공유)
 │   ├── schema.ts
 │   ├── auth.ts                    # Convex Auth 설정 + currentUser (ADR-0007)
@@ -672,6 +674,8 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 쓰다 만 말 (`src/lib/chat-place.ts`) | `localStorage`, 대화마다 하나 (ADR-0027) | 하나 20,000자. 보내거나 로그아웃하면 지운다 |
 | 눌러야 남는 칸에 쓰다 만 글 (`src/lib/unsent-text.ts`) | `localStorage`, 칸마다 하나 (ADR-0026) | 보내거나 로그아웃하면 지운다 |
 | 빠른 캡처로 적고 아직 넣지 않은 글 (ADR-0045) | 데스크탑: 앱 데이터 디렉터리의 `captures/<사용자>/<id>.json`, 쓰다 만 글과 단축키는 `capture.json` | 노트나 태스크에 넣으면 지운다 |
+| 다른 앱에서 공유했고 적기에 아직 없는 글 (`src/lib/shared.ts`) | Cache Storage `zk-note-shared` (ADR-0056) | 적기로 옮기면 지운다 |
+| 적기에서 저장했고 아직 넣지 않은 글 (`src/lib/kept-captures.ts`) | `localStorage`, 하나씩 (ADR-0056) | 노트나 태스크에 넣으면 지운다 |
 | 마감 알림을 켰는지와 시각 (`src/lib/due-reminder.ts`) | `localStorage` (ADR-0048) | 끄거나 로그아웃하면 지운다. 세션이 만료되기만 하면 남는다 |
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
