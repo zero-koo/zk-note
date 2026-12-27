@@ -104,7 +104,24 @@ pub struct Showing {
 }
 
 #[derive(Default)]
-pub struct Capture(Mutex<Kept>);
+struct Memory {
+    kept: Kept,
+    /// What `capture.json` has. It is behind when the disk had no room, and the next change writes all of it.
+    on_disk: Kept,
+}
+
+impl Memory {
+    fn write(&mut self, dir: &Path) -> Result<(), String> {
+        if self.kept != self.on_disk {
+            write(dir, &self.kept)?;
+            self.on_disk = self.kept.clone();
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Capture(Mutex<Memory>);
 
 thread_local! {
     /// The shortcut in force, on the main thread.
@@ -118,19 +135,43 @@ pub struct Shortcut {
 }
 
 impl Capture {
-    fn change(&self, app: &AppHandle, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
-        let mut kept = self.0.lock().map_err(|e| e.to_string())?;
-        let mut next = kept.clone();
-        change(&mut next);
-        if next != *kept {
-            write(&data_dir(app)?, &next)?;
-            *kept = next;
+    /// In force even where it cannot be written: the next 사용자 is not to see what the one before was writing.
+    fn change(&self, dir: &Path, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
+        let mut memory = self.0.lock().map_err(|e| e.to_string())?;
+        change(&mut memory.kept);
+        memory.write(dir)
+    }
+
+    /// One that cannot be written is not taken: the settings say it was not changed.
+    fn choose_shortcut(&self, dir: &Path, keys: Option<String>) -> Result<(), String> {
+        let mut memory = self.0.lock().map_err(|e| e.to_string())?;
+        let before = std::mem::replace(&mut memory.kept.shortcut, keys);
+        let written = memory.write(dir);
+        if written.is_err() {
+            memory.kept.shortcut = before;
         }
-        Ok(())
+        written
     }
 
     fn get<T>(&self, read: impl FnOnce(&Kept) -> T) -> Result<T, String> {
-        Ok(read(&*self.0.lock().map_err(|e| e.to_string())?))
+        Ok(read(&self.0.lock().map_err(|e| e.to_string())?.kept))
+    }
+
+    /// What waits for `user_id`, who from here on is the one logged in. `tell` is called when it was another until now.
+    fn waiting(&self, dir: &Path, user_id: &str, tell: impl FnOnce()) -> Result<Vec<(String, String)>, String> {
+        let is_another = self.get(|kept| kept.owner.as_deref() != Some(user_id))?;
+        if let Err(e) = self.change(dir, |kept| kept.log_in(user_id)) {
+            eprintln!("capture: who logged in is not on disk: {e}");
+        }
+        if is_another {
+            tell();
+        }
+        let captures = dir.join("captures");
+        // Their own are not held back by it.
+        if let Err(e) = adopt(&captures, user_id) {
+            eprintln!("capture: what nobody wrote stays where it is: {e}");
+        }
+        list(&captures, user_id)
     }
 }
 
@@ -155,8 +196,9 @@ fn write(dir: &Path, kept: &Kept) -> Result<(), String> {
 pub fn start(app: &AppHandle) {
     match data_dir(app) {
         Ok(dir) => {
-            if let Ok(mut kept) = app.state::<Capture>().0.lock() {
-                *kept = read(&dir);
+            if let Ok(mut memory) = app.state::<Capture>().0.lock() {
+                let kept = read(&dir);
+                *memory = Memory { on_disk: kept.clone(), kept };
             }
         }
         Err(e) => eprintln!("capture: no place to keep anything: {e}"),
@@ -217,7 +259,7 @@ pub fn capture_set_shortcut(
     keys: Option<String>,
 ) -> Result<Option<Problem>, String> {
     let problem = problem_of(keys.as_deref());
-    let kept = if problem.is_none() { capture.change(&app, |kept| kept.shortcut = keys) } else { Ok(()) };
+    let kept = if problem.is_none() { data_dir(&app).and_then(|dir| capture.choose_shortcut(&dir, keys)) } else { Ok(()) };
     take_up_shortcut(&app)?;
     kept.map(|()| problem)
 }
@@ -245,7 +287,7 @@ pub fn capture_keep_unsaved(
     writer: Option<String>,
     unsaved: Unsaved,
 ) -> Result<(), String> {
-    capture.change(&app, |kept| kept.keep_unsaved(writer, unsaved))
+    capture.change(&data_dir(&app)?, |kept| kept.keep_unsaved(writer, unsaved))
 }
 
 /// Puts `value` on disk under `id`, and closes the window once it is there.
@@ -259,7 +301,7 @@ pub fn capture_save(
 ) -> Result<(), String> {
     let writer = capture.get(|kept| kept.owner_of(writer))?;
     put(&captures_dir(&app)?, &writer, &id, DRAFT, value)?;
-    if let Err(e) = capture.change(&app, |kept| kept.clear_unsaved_text(&writer)) {
+    if let Err(e) = capture.change(&data_dir(&app)?, |kept| kept.clear_unsaved_text(&writer)) {
         eprintln!("capture: what was saved is kept as unsaved too: {e}");
     }
     panel::close();
@@ -282,16 +324,12 @@ pub fn captures_waiting(
     capture: State<'_, Capture>,
     user_id: String,
 ) -> Result<Vec<(String, String)>, String> {
-    let dir = captures_dir(&app)?;
-    adopt(&dir, &user_id)?;
-    if capture.get(|kept| kept.owner.as_ref() != Some(&user_id))? {
-        capture.change(&app, |kept| kept.log_in(&user_id))?;
+    capture.waiting(&data_dir(&app)?, &user_id, || {
         // Its page may show what the one before was writing.
         if let Err(e) = app.emit_to(LABEL, OWNER_EVENT, ()) {
             eprintln!("capture: the page does not know who logged in: {e}");
         }
-    }
-    list(&dir, &user_id)
+    })
 }
 
 #[tauri::command]
@@ -376,6 +414,63 @@ mod tests {
         kept.log_in("u1");
         kept.keep_unsaved(None, unsaved("우유"));
         assert_eq!(kept.unsaved(), Some(&unsaved("우유")));
+    }
+
+    /// Has nothing more written to `capture.json` in `dir`, as with the disk full.
+    fn refuse_writes(dir: &Path) {
+        fs::create_dir_all(dir.join("capture.json.tmp")).unwrap();
+    }
+
+    fn unsaved_text(capture: &Capture) -> Option<String> {
+        capture.get(|kept| kept.unsaved().map(|unsaved| unsaved.text.clone())).unwrap()
+    }
+
+    #[test]
+    fn with_no_room_on_the_disk_the_next_to_log_in_does_not_see_what_the_one_before_was_writing() {
+        let dir = temp("full");
+        let capture = Capture::default();
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        capture.change(&dir, |kept| kept.keep_unsaved(Some("u1".into()), unsaved("우유"))).unwrap();
+        let captures = dir.join("captures");
+        put(&captures, "u2", "c1", DRAFT, "빵").unwrap();
+        // One that cannot be moved to them either.
+        put(&captures, NOBODY, "c2", DRAFT, "달걀").unwrap();
+        fs::create_dir(captures.join("u2/c2.json.tmp")).unwrap();
+        refuse_writes(&dir);
+
+        let mut seen_when_told = None;
+        let waiting = capture.waiting(&dir, "u2", || seen_when_told = Some(unsaved_text(&capture)));
+        assert_eq!(seen_when_told, Some(None));
+        assert_eq!(waiting.unwrap(), [("c1".to_owned(), "빵".to_owned())]);
+
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        assert_eq!(unsaved_text(&capture).as_deref(), Some("우유"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_found_no_room_is_written_once_there_is() {
+        let dir = temp("room-again");
+        let capture = Capture::default();
+        refuse_writes(&dir);
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        assert!(capture.change(&dir, |kept| kept.keep_unsaved(Some("u1".into()), unsaved("우유"))).is_err());
+        assert_eq!(read(&dir), Kept::default());
+
+        fs::remove_dir(dir.join("capture.json.tmp")).unwrap();
+        capture.waiting(&dir, "u1", || panic!("nobody else logged in")).unwrap();
+        assert_eq!((read(&dir).writer(), read(&dir).unsaved()), ("u1", Some(&unsaved("우유"))));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_shortcut_that_cannot_be_written_is_not_taken() {
+        let dir = temp("shortcut");
+        let capture = Capture::default();
+        refuse_writes(&dir);
+        assert!(capture.choose_shortcut(&dir, None).is_err());
+        assert_eq!(capture.get(|kept| kept.shortcut.clone()).unwrap().as_deref(), Some(DEFAULT_SHORTCUT));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

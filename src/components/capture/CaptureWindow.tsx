@@ -72,7 +72,10 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       askedToSave.current = null;
       if (latest.current.isRead) {
         // At once: a key pressed before it is off the page would have it written as the next 사용자's.
-        flushSync(() => show(NOTHING));
+        flushSync(() => {
+          show(NOTHING);
+          setHasFailed(false);
+        });
       }
       const kept = await inOrder(capture.unsaved).catch((error: unknown) => {
         console.error("쓰다 만 빠른 캡처를 읽지 못했습니다:", error);
@@ -116,6 +119,8 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
     onKeyDown: takesDueBack,
   } = useDueInTitle(dueSourceIn(text, to), asTyped, (words) => keep({ ...latest.current, asTyped: words }));
   const close = () => void capture.close().catch((error: unknown) => console.error("빠른 캡처 창을 닫지 못했습니다:", error));
+  /** Not when another 사용자 logged in meanwhile. */
+  const isStillOf = (writer: KeptUnsaved["writer"]) => latest.current.isRead && latest.current.writer === writer;
   const save = async () => {
     if (text.trim() === "") {
       return close();
@@ -133,15 +138,15 @@ export function CaptureWindow({ capture }: { capture: QuickCapture }): ReactElem
       const captured = captureOf(id.current, { text, to, due });
       await inOrder(() => capture.save(writer, captured));
       id.current = crypto.randomUUID();
-      setHasFailed(false);
-      // Not when another 사용자 logged in meanwhile. Typed meanwhile, it is for the next one.
-      const now = latest.current;
-      if (now.isRead && now.writer === writer) {
+      if (isStillOf(writer)) {
+        setHasFailed(false);
+        // Typed meanwhile, it is for the next one.
+        const now = latest.current;
         write({ text: now.text.startsWith(text) ? now.text.slice(text.length) : now.text });
       }
     } catch (error) {
       console.error("빠른 캡처를 저장하지 못했습니다:", error);
-      setHasFailed(true);
+      setHasFailed(isStillOf(writer));
     } finally {
       isSaving.current = false;
     }

@@ -232,6 +232,7 @@ test("새 태스크 줄과 노트 제목에서도 넣는다", async ({ page }) =
 
 test("이모지를 쓴 적 없는 기기에서도 네트워크 없이 찾는다", async ({ page, network }) => {
   await untilInstalled(page);
+  await untilWritable(page);
   await network.goOffline();
   await write(page, ":불");
   await expect(options(page).first()).toHaveText("🔥불");
