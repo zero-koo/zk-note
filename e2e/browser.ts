@@ -1,7 +1,7 @@
 /** The app in a browser of its own, which can be killed and opened again. */
 
-import { type BrowserContext, chromium, type Page } from "@playwright/test";
-import { comeBackSignedIn, type User } from "./sign-in.ts";
+import { type BrowserContext, chromium, expect, type Page } from "@playwright/test";
+import { accountRow, type User } from "./sign-in.ts";
 
 export interface OwnBrowser {
   context: BrowserContext;
@@ -20,7 +20,7 @@ export async function killBrowser({ context, page }: OwnBrowser): Promise<void> 
   await Promise.all([isGone, cdp.send("Browser.crash").catch(() => {})]);
 }
 
-/** Killed, opened again and logged in again: the login may not have been written either. */
+/** Killed and opened again, still logged in. */
 export async function reopenKilled(
   own: OwnBrowser,
   profile: string,
@@ -29,13 +29,7 @@ export async function reopenKilled(
 ): Promise<OwnBrowser> {
   await killBrowser(own);
   const next = await openBrowser(profile, baseURL);
-  await next.context.clearCookies();
   await next.page.goto("/");
-  await next.page.evaluate(() => {
-    for (const key of Object.keys(localStorage).filter((name) => name.startsWith("__convexAuth"))) {
-      localStorage.removeItem(key);
-    }
-  });
-  await comeBackSignedIn(next.page, user);
+  await expect(accountRow(next.page)).toContainText(user.name);
   return next;
 }
