@@ -74,6 +74,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^4.1.9",
     "convex-test": "^0.0.55",
+    "fake-indexeddb": "6.2.9",
     "happy-dom": "^20.10.6",
     "tailwindcss": "^4.3.1",
     "typescript": "^5.8.3",
