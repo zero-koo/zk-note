@@ -60,17 +60,24 @@ export function WriteScreen({
     keepWords(stillAsTyped(words, titleIn(next).title, localDate(new Date())));
     setProblem(null);
   };
-  const save = () => {
+  const isSaving = useRef(false);
+  const save = async () => {
+    if (isSaving.current) {
+      return;
+    }
     if (isTooLong(text)) {
       setProblem("tooLong");
       return;
     }
+    isSaving.current = true;
     try {
-      keepCapture(userId, captureOf(crypto.randomUUID(), { text, to, due }));
+      await keepCapture(userId, captureOf(crypto.randomUUID(), { text, to, due }));
     } catch (error) {
       console.error("적은 글을 이 기기에 저장하지 못했습니다:", error);
       setProblem("notKept");
       return;
+    } finally {
+      isSaving.current = false;
     }
     sent(text);
     keepWords([]);
@@ -132,7 +139,7 @@ export function WriteScreen({
             비우기
           </button>
         )}
-        <button type="button" disabled={isBlank} onClick={save} className={BUTTON}>
+        <button type="button" disabled={isBlank} onClick={() => void save()} className={BUTTON}>
           저장
         </button>
       </footer>

@@ -2,7 +2,10 @@
 
 import { known } from "./known.ts";
 
-/** WebKit puts them on disk up to half a second later, and drops them when the app quits before that. */
+/**
+ * WebKit puts them on disk up to half a second later, and drops them when the app quits before that.
+ * Chrome takes from 5 seconds to a minute, and forgets them when it is killed (ADR-0056).
+ */
 const ON_DISK_MS = 700;
 let changedAt = -ON_DISK_MS;
 
