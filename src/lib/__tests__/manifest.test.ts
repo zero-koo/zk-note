@@ -29,7 +29,7 @@ describe("the manifest", () => {
   it("names icons that are there, in the size it says", () => {
     const ofShortcuts = manifest.shortcuts.flatMap(({ icons }: { icons: object[] }) => icons);
     for (const { src, sizes } of [...manifest.icons, ...ofShortcuts]) {
-      expect(sizeOf(at(`public${src}`))).toBe(sizes);
+      expect(sizeOf(at(`public${src.split("?")[0]}`))).toBe(sizes);
     }
   });
 });
