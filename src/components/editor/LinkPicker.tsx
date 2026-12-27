@@ -5,7 +5,7 @@
  * list and the keys that move in it.
  */
 
-import { exitSuggestion } from "@tiptap/suggestion";
+import { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { type MouseEvent, type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useConnection } from "~/lib/connection.tsx";
 import { isTaskTitle } from "~/lib/editor/slash-menu.ts";
@@ -34,7 +34,7 @@ interface PickerSession {
 }
 
 export const createLinkPicker = () =>
-  createSuggestionBridge<LinkCandidate, PickerSession>((props) => ({
+  createSuggestionBridge<SuggestionProps<LinkCandidate>, PickerSession>((props) => ({
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (note) => props.command(note),

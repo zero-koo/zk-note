@@ -1,5 +1,5 @@
 /**
- * The block menu and moving, for a finger, which has no handle to point at
+ * A new block, the block menu and moving, for a finger, which has no handle to point at
  * (DESIGN.md 「블록 막대」): at the foot of the screen while the cursor is in
  * the editor, and under the selection menu while text is picked.
  */
@@ -7,8 +7,8 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import type { ReactElement } from "react";
-import { canMoveTo, moveBlocks, pickedRows, whenComposed } from "~/lib/editor/block-menu.ts";
-import { gapNext } from "~/lib/editor/blocks.ts";
+import { addBlock, canAddBlock, canMoveTo, moveBlocks, pickedRows, whenComposed } from "~/lib/editor/block-menu.ts";
+import { gapNext, lastOf } from "~/lib/editor/blocks.ts";
 import { formatsOf } from "~/lib/editor/format.ts";
 import { Icon, type IconName } from "../layout/icons.tsx";
 import { FOCUS_RING } from "../layout/ui.ts";
@@ -25,7 +25,7 @@ export function BlockBar({ editor }: { editor: Editor }): ReactElement | null {
     return null;
   }
   return (
-    <TouchBar editor={editor} leastWidth={160} className="ml-auto w-fit">
+    <TouchBar editor={editor} leastWidth={212} className="ml-auto w-fit">
       <BlockButtons editor={editor} />
     </TouchBar>
   );
@@ -38,7 +38,7 @@ export function BlockButtons({ editor }: { editor: Editor }): ReactElement {
       const rows = pickedRows(state);
       const canMove = (direction: "up" | "down") =>
         rows.length > 0 && canMoveTo(state, rows, gapNext(state.doc, rows, direction));
-      return { up: canMove("up"), down: canMove("down") };
+      return { add: rows.length > 0 && canAddBlock(state, lastOf(rows)), up: canMove("up"), down: canMove("down") };
     },
   });
   const act = (edit: () => void) => whenComposed(editor, editor.view.composing, edit);
@@ -48,6 +48,12 @@ export function BlockButtons({ editor }: { editor: Editor }): ReactElement {
     });
   return (
     <div role="toolbar" aria-label="블록" className="flex">
+      <BarButton
+        name="블록 넣기"
+        icon="plus"
+        disabled={!can.add}
+        onClick={() => act(() => addBlock(editor, lastOf(pickedRows(editor.state)), "below"))}
+      />
       <BarButton name="블록 메뉴" icon="grip" onClick={() => act(() => editor.storage.blockMenu.onOpen())} />
       <BarButton name="위로 옮기기" icon="arrowUp" disabled={!can.up} onClick={move("up")} />
       <BarButton name="아래로 옮기기" icon="arrowDown" disabled={!can.down} onClick={move("down")} />

@@ -1,6 +1,8 @@
 /**
  * The slash menu (issue #50): `/` typed on an empty line opens a list of
- * blocks to insert there. This module owns what the list holds, how typing
+ * blocks to insert there. So does the + beside a block (zk-note#208), which
+ * types nothing: the text holds no `/` to be left behind or saved, and the
+ * first letter typed closes the menu and stays as text. This module owns what the list holds, how typing
  * after the `/` narrows it, and the edits that put a block in; the editor
  * screen draws the list and asks for whatever needs the backend (a 태스크
  * to reference, today's 데일리 노트).
@@ -8,8 +10,8 @@
 
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import type { ResolvedPos } from "@tiptap/pm/model";
-import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
-import { Suggestion, type SuggestionOptions } from "@tiptap/suggestion";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
 import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
 import { joinLists } from "./blocks.ts";
@@ -108,9 +110,89 @@ export function isTaskTitle($pos: ResolvedPos): boolean {
   return $pos.depth > 0 && $pos.node(-1).type.name === "taskItem" && $pos.index(-1) === 0;
 }
 
+/** The open menu. `range` is what was typed for it, which what is chosen replaces. Empty when nothing was. */
+export interface SlashSession {
+  editor: Editor;
+  items: SlashItem[];
+  range: Range;
+}
+
+interface SlashList {
+  onStart: (session: SlashSession) => void;
+  onUpdate: (session: SlashSession) => void;
+  onExit: () => void;
+  onKeyDown: (press: { event: KeyboardEvent }) => boolean;
+}
+
+/** Where the menu stands that was opened with no `/` typed, or null. */
+const OPENED_KEY = new PluginKey<number | null>("openedSlashMenu");
+
+const openedAt = (state: EditorState): number | null => OPENED_KEY.getState(state) ?? null;
+
+/** Opens the menu on the empty line the cursor is on. */
+export const openSlashMenu = ({ view }: Editor): void =>
+  view.dispatch(view.state.tr.setMeta(OPENED_KEY, view.state.selection.from).scrollIntoView());
+
+export function closeSlashMenu({ view }: Editor): void {
+  if (openedAt(view.state) !== null) {
+    view.dispatch(view.state.tr.setMeta(OPENED_KEY, null));
+  }
+  if (SLASH_MENU_KEY.getState(view.state)?.active) {
+    exitSuggestion(view, SLASH_MENU_KEY);
+  }
+}
+
+/** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
+function openedMenu(editor: Editor, items: SlashItem[], list: SlashList): Plugin<number | null> {
+  return new Plugin<number | null>({
+    key: OPENED_KEY,
+    state: {
+      init: () => null,
+      apply(tr, before, _, state) {
+        const asked: number | null | undefined = tr.getMeta(OPENED_KEY);
+        const moved = before === null ? null : tr.mapping.mapResult(before);
+        const carried = moved && !moved.deleted ? moved.pos : null;
+        const at = asked === undefined ? carried : asked;
+        const { empty, from } = state.selection;
+        return at !== null && empty && from === at && slashAllowed(state, { from: at, to: at }) ? at : null;
+      },
+    },
+    props: {
+      handleKeyDown(view, event) {
+        if (openedAt(view.state) === null) {
+          return false;
+        }
+        if (event.key === "Escape") {
+          closeSlashMenu(editor);
+          return true;
+        }
+        return list.onKeyDown({ event });
+      },
+    },
+    view: () => ({
+      update(view, prevState) {
+        const [before, at] = [prevState, view.state].map(openedAt);
+        if (at === before) {
+          return;
+        }
+        if (at === null) {
+          list.onExit();
+          return;
+        }
+        const session = { editor, items, range: { from: at, to: at } };
+        if (before === null) {
+          list.onStart(session);
+        } else {
+          list.onUpdate(session);
+        }
+      },
+    }),
+  });
+}
+
 export interface SlashMenuOptions {
   /** The list's rendering, set by the editor screen. Tiptap options need a default. */
-  render: SuggestionOptions<SlashItem>["render"] | null;
+  render: (() => SlashList) | null;
   /** The only blocks it offers. All of them when absent. */
   blocks: readonly SlashBlock[] | null;
 }
@@ -127,14 +209,17 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
     if (!render) {
       return [];
     }
+    const isOffered = ({ block }: SlashItem) => blocks?.includes(block) ?? true;
     return [
+      // Before the other, so that a "/" typed over it closes this one first.
+      openedMenu(this.editor, SLASH_ITEMS.filter(isOffered), render()),
       Suggestion<SlashItem>({
         editor: this.editor,
         pluginKey: SLASH_MENU_KEY,
         char: "/",
         startOfLine: true,
         allow: ({ state, range }) => slashAllowed(state, range),
-        items: ({ query }) => matchSlashItems(query).filter(({ block }) => blocks?.includes(block) ?? true),
+        items: ({ query }) => matchSlashItems(query).filter(isOffered),
         render,
       }),
     ];

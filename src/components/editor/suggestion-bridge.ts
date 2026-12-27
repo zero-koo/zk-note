@@ -4,11 +4,7 @@
  * the editor sees while the list is open. One per list per editor.
  */
 
-import type { SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
-
-export function createSuggestionBridge<Item, Session, Chosen = Item>(
-  fromProps: (props: SuggestionProps<Item, Chosen>) => Session,
-) {
+export function createSuggestionBridge<Props, Session>(fromProps: (props: Props) => Session) {
   let session: Session | null = null;
   let onKey: ((event: KeyboardEvent) => boolean) | null = null;
   const listeners = new Set<() => void>();
@@ -20,11 +16,11 @@ export function createSuggestionBridge<Item, Session, Chosen = Item>(
     }
   };
 
-  const render: NonNullable<SuggestionOptions<Item, Chosen>["render"]> = () => ({
-    onStart: (props) => set(fromProps(props)),
-    onUpdate: (props) => set(fromProps(props)),
+  const render = () => ({
+    onStart: (props: Props) => set(fromProps(props)),
+    onUpdate: (props: Props) => set(fromProps(props)),
     onExit: () => set(null),
-    onKeyDown: ({ event }) => onKey?.(event) ?? false,
+    onKeyDown: ({ event }: { event: KeyboardEvent }) => onKey?.(event) ?? false,
   });
 
   return {

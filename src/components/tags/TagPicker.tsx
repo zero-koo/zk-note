@@ -7,7 +7,7 @@
  */
 
 import type { Editor } from "@tiptap/core";
-import { exitSuggestion } from "@tiptap/suggestion";
+import { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type NoteTagsOptions, otherTagsIn, TAG_PICKER_KEY } from "~/lib/editor/note-tags.ts";
 import { withAbove } from "../../../convex/tagText.ts";
@@ -31,7 +31,7 @@ interface PickerSession {
 export function createTagPicker() {
   let elsewhere: readonly string[] = [];
   const allTags = (editor: Editor) => [...elsewhere, ...otherTagsIn(editor.state)];
-  const { render, ...bridge } = createSuggestionBridge<string, PickerSession>((props) => ({
+  const { render, ...bridge } = createSuggestionBridge<SuggestionProps<string>, PickerSession>((props) => ({
     query: props.query,
     first:
       props.items.length === 0 ||

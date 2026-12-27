@@ -29,8 +29,10 @@ import {
   deleteRows,
   duplicateRows,
   gapAfter,
+  gapBefore,
   gapNext,
   insertAt,
+  isItem,
   isPlainCheckbox,
   isTask,
   isTrailingLine,
@@ -44,7 +46,7 @@ import {
 } from "./blocks.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
-import { isTaskTitle, SLASH_MENU_KEY } from "./slash-menu.ts";
+import { closeSlashMenu, isTaskTitle, openSlashMenu, SLASH_MENU_KEY, slashAllowed } from "./slash-menu.ts";
 import { isInFrozen, isReady } from "./task-status.ts";
 
 export interface BlockMenuStorage {
@@ -117,6 +119,7 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
   if (slash?.active) {
     editor.commands.deleteRange(slash.range);
   }
+  closeSlashMenu(editor);
   const { state } = editor;
   const picked = pickedRows(state);
   if (picked.every(isTable)) {
@@ -456,12 +459,45 @@ export const deleteBlocks = (editor: Editor, rows: readonly Row[]): boolean =>
     return true;
   });
 
-/** Puts blocks in right under the rows, the cursor at the end of the first one's line. */
-export const insertBelow = (editor: Editor, rows: readonly Row[], blocks: readonly ProseMirrorNode[]): boolean =>
+/** Puts blocks in right beside a row, the cursor at the end of the first one's line. */
+const insertBeside = (editor: Editor, row: Row, side: "above" | "below", blocks: readonly ProseMirrorNode[]): boolean =>
   edit(editor, (tr) => {
-    putCursor(tr, insertAt(tr, gapAfter(tr.doc, lastOf(rows)), blocks).from);
+    const gap = side === "above" ? gapBefore(tr.doc, row) : gapAfter(tr.doc, row);
+    putCursor(tr, insertAt(tr, gap, blocks).from);
     return true;
   });
+
+export const insertBelow = (editor: Editor, rows: readonly Row[], blocks: readonly ProseMirrorNode[]): boolean =>
+  insertBeside(editor, lastOf(rows), "below", blocks);
+
+/** Whether a block may be put beside the row: it is in no checkbox that takes no change. */
+export const canAddBlock = (state: EditorState, row: Row): boolean => !isInFrozen(state, row.pos);
+
+/**
+ * Opens the slash menu for a new block: on the row's own line when that is
+ * empty and `side` is "below", or else on a new line of text beside the row.
+ */
+export function addBlock(editor: Editor, row: Row, side: "above" | "below"): void {
+  if (!(editor.isEditable && canAddBlock(editor.state, row))) {
+    return;
+  }
+  const { doc, tr } = editor.state;
+  const line = side === "below" ? emptyLine(editor.state, row) : null;
+  if (line !== null) {
+    editor.view.dispatch(tr.setSelection(TextSelection.create(doc, line)));
+  } else if (!insertBeside(editor, row, side, [editor.schema.nodes.paragraph.create()])) {
+    return;
+  }
+  editor.view.focus();
+  openSlashMenu(editor);
+}
+
+/** Where the cursor goes in a row whose own line is empty and may have the slash menu, or null. */
+function emptyLine(state: EditorState, { pos, node }: Row): number | null {
+  const hasOneLine = node.isTextblock || isItem(node) || (node.type.name === "blockquote" && node.childCount === 1);
+  const at = lineStart(state.doc, pos);
+  return hasOneLine && slashAllowed(state, { from: at, to: at }) ? at : null;
+}
 
 /**
  * Carries out one edit, which undo takes back by itself. Nothing is made or

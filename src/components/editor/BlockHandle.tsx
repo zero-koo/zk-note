@@ -4,16 +4,27 @@
  * handle is no part of the document: it stands over the editor, by the block
  * the mouse is at. ⌘/ opens the same menu for the block the cursor is in.
  *
+ * The + beside the handle opens the slash menu for a new block (zk-note#208).
+ *
  * With several blocks picked, the handle of any of them is for all. Dragged,
  * it moves them. A finger has a bar instead (BlockBar.tsx).
  */
 
 import { useNavigate } from "@tanstack/react-router";
 import type { Editor } from "@tiptap/core";
-import { type ReactElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type MouseEvent as ReactMouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   actionsFor,
+  addBlock,
   canMoveTo,
   deleteBlocks,
   duplicateBlocks,
@@ -25,11 +36,13 @@ import {
   targetRows,
   taskRows,
   tasksLost,
+  whenComposed,
 } from "~/lib/editor/block-menu.ts";
-import { HANDLE, handleRect, rowAtPoint } from "~/lib/editor/block-place.ts";
-import { blocksOf, gapNext, isTask, type Row, rangeOf } from "~/lib/editor/blocks.ts";
+import { besideRow, handleRect, rowAtPoint } from "~/lib/editor/block-place.ts";
+import { blocksOf, gapNext, isTask, lastOf, type Row, rangeOf } from "~/lib/editor/blocks.ts";
 import { readBlocks, writeBlocks } from "~/lib/editor/clipboard.ts";
 import { BLOCK_KINDS, type BlockKind, KIND_NAME } from "~/lib/editor/kinds.ts";
+import { openSlashMenu } from "~/lib/editor/slash-menu.ts";
 import { ariaShortcut, keysLabel, shortcutLabel } from "~/lib/shortcuts.ts";
 import type { Id } from "../../../convex/_generated/dataModel.js";
 import { Icon } from "../layout/icons.tsx";
@@ -61,7 +74,8 @@ import { useBlockDrag } from "./use-block-drag.ts";
 import { type EditorSubject, useConvert, useLoseLock } from "./use-convert.tsx";
 
 export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSubject }): ReactElement {
-  const handle = useRef<HTMLButtonElement>(null);
+  const beside = useRef<HTMLDivElement>(null);
+  const plus = useRef<HTMLButtonElement>(null);
   const isTouch = useMediaQuery("(pointer: coarse)");
   const [isOpen, setIsOpen] = useState(false);
   const { convert, dialog } = useConvert(editor, shows);
@@ -100,46 +114,63 @@ export function BlockHandle({ editor, shows }: { editor: Editor; shows: EditorSu
   const row = (isDragging ? targetRows(editor.state) : openRows)?.[0] ?? hovered;
   // Put in place as the browser has just laid the line out, which may have moved since the last time.
   useLayoutEffect(() => {
-    if (!(handle.current && row)) {
+    if (!(beside.current && plus.current && row)) {
       return;
     }
-    const rect = handleRect(editor.view, row);
-    const origin = handle.current.offsetParent?.getBoundingClientRect();
-    handle.current.hidden = !rect;
-    if (!(rect && origin)) {
+    const edge = (scrollerOf(editor.view.dom)?.getBoundingClientRect().left ?? 0) + 1;
+    const place = besideRow(editor.view, row, edge);
+    const origin = beside.current.offsetParent?.getBoundingClientRect();
+    beside.current.hidden = !place;
+    if (!(place && origin)) {
       return;
     }
-    // Not past the edge of a narrow window.
-    const left = Math.max(rect.left, (scrollerOf(editor.view.dom)?.getBoundingClientRect().left ?? 0) + 1);
-    handle.current.style.translate = `${left - origin.left}px ${rect.top - origin.top}px`;
+    // Where it is not there, the menu has what it does.
+    plus.current.hidden = !place.hasPlus;
+    const { style } = beside.current;
+    style.translate = `${place.left - origin.left}px ${place.top - origin.top}px`;
+    style.setProperty("--width", `${place.width}px`);
+    style.height = `${place.height}px`;
   });
 
   return (
     <>
       {row ? (
-        <button
-          ref={handle}
-          style={HANDLE}
-          type="button"
-          // The keyboard has ⌘/ for it.
-          tabIndex={-1}
-          aria-label="블록 메뉴"
-          aria-haspopup="menu"
-          aria-expanded={isOpen}
-          title={`블록 메뉴 (${shortcutLabel("blockMenu")})`}
-          // The editor keeps the keyboard and what is picked in it. Letters being composed are put in first.
-          onMouseDown={(event) => {
-            event.preventDefault();
-            if (editor.view.composing) {
-              editor.view.dom.blur();
-            }
-          }}
-          onPointerDown={(event) => drag.onPointerDown(event, rowsFor(editor, row))}
-          onClick={() => drag.isDrop() || open(rowsFor(editor, row))}
-          className={`absolute top-0 left-0 z-10 flex cursor-grab items-center justify-center rounded-sm text-subtle hover:bg-hover active:cursor-grabbing hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground ${FOCUS_RING}`}
-        >
-          <Icon name="grip" size={14} />
-        </button>
+        <div ref={beside} className="absolute top-0 left-0 z-10 flex">
+          <button
+            ref={plus}
+            type="button"
+            // The keyboard has the block menu for it.
+            tabIndex={-1}
+            aria-label="블록 넣기"
+            title={`누르면 아래에 블록 넣기, ${keysLabel("Alt")} 과 함께 누르면 위에`}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => addBeside(editor, row, event)}
+            className={BESIDE}
+          >
+            <Icon name="plus" size={14} />
+          </button>
+          <button
+            type="button"
+            // The keyboard has ⌘/ for it.
+            tabIndex={-1}
+            aria-label="블록 메뉴"
+            aria-haspopup="menu"
+            aria-expanded={isOpen}
+            title={`블록 메뉴 (${shortcutLabel("blockMenu")})`}
+            // The editor keeps the keyboard and what is picked in it. Letters being composed are put in first.
+            onMouseDown={(event) => {
+              event.preventDefault();
+              if (editor.view.composing) {
+                editor.view.dom.blur();
+              }
+            }}
+            onPointerDown={(event) => drag.onPointerDown(event, rowsFor(editor, row))}
+            onClick={() => drag.isDrop() || open(rowsFor(editor, row))}
+            className={`${BESIDE} cursor-grab active:cursor-grabbing aria-expanded:bg-hover aria-expanded:text-foreground`}
+          >
+            <Icon name="grip" size={14} />
+          </button>
+        </div>
       ) : null}
       {line
         ? createPortal(
@@ -269,6 +300,10 @@ function Items({
         <Icon name="scissors" className="text-muted" />
         잘라내기
       </DropdownMenuItem>
+      <DropdownMenuItem disabled={!canEdit} onClick={() => addBlock(editor, lastOf(rows), "below")}>
+        <Icon name="plus" className="text-muted" />
+        블록 넣기
+      </DropdownMenuItem>
       <DropdownMenuItem
         disabled={!canEdit}
         onClick={() => void pasteBelow(editor, rows).then((notice) => notice && onNotice(notice))}
@@ -311,6 +346,25 @@ function Items({
 }
 
 const Hint = ({ children }: { children: string }) => <span className="ml-auto text-[12px] text-subtle">{children}</span>;
+
+const BESIDE = `flex w-(--width) items-center justify-center rounded-sm text-subtle hover:bg-hover hover:text-foreground ${FOCUS_RING}`;
+
+function addBeside(editor: Editor, row: Row, { altKey, detail }: ReactMouseEvent): void {
+  // The second press of a double click, which closed the menu the first one opened.
+  if (detail > 1) {
+    openSlashMenu(editor);
+    return;
+  }
+  // The row moves as the syllable goes in.
+  const followed = follow(editor, [row]);
+  whenComposed(editor, editor.view.composing, () => {
+    const [still] = followed.rows() ?? [];
+    followed.stop();
+    if (still) {
+      addBlock(editor, still, altKey ? "above" : "below");
+    }
+  });
+}
 
 /** The blocks a handle is for: all that are picked when its own is one of them. */
 function rowsFor(editor: Editor, row: Row): Row[] {
@@ -416,7 +470,11 @@ function useHoveredRow(editor: Editor, isOn: boolean): Row | null {
       mouse = isOver ? { x: event.clientX, y: event.clientY } : null;
       look();
     };
-    const forget = () => {
+    const forget = (event: Event) => {
+      // Alt is held to press the + with, and types nothing by itself.
+      if (event instanceof KeyboardEvent && event.key === "Alt") {
+        return;
+      }
       mouse = null;
       look();
     };

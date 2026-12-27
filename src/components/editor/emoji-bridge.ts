@@ -4,13 +4,13 @@
  * would fetch the editor.
  */
 
-import { exitSuggestion } from "@tiptap/suggestion";
+import { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { EMOJI_KEY } from "~/lib/editor/emoji-suggestion.ts";
 import type { EmojiSession } from "../emoji/EmojiList.tsx";
 import { createSuggestionBridge } from "./suggestion-bridge.ts";
 
 export function createEmojiBridge() {
-  const { handleKeys, ...bridge } = createSuggestionBridge<never, EmojiSession, string>((props) => ({
+  const { handleKeys, ...bridge } = createSuggestionBridge<SuggestionProps<never, string>, EmojiSession>((props) => ({
     query: props.query,
     rect: () => props.clientRect?.() ?? null,
     choose: (char) => props.command(char),

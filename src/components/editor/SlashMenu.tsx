@@ -1,6 +1,6 @@
 /**
  * The slash menu (issue #50) and the 태스크 picker it opens. The menu sits
- * under the typed `/` and keeps focus in the editor, which hands it the keys
+ * under the typed `/`, or on the empty line it was opened on, and keeps focus in the editor, which hands it the keys
  * (`createSuggestionBridge`); while 한글 is being composed it takes none, so
  * Enter finishes the syllable instead of picking. Picking 태스크 opens a
  * second list with its own input: a new checkbox, titled by what is typed
@@ -8,19 +8,19 @@
  */
 
 import { useNavigate } from "@tanstack/react-router";
-import type { Editor, Range } from "@tiptap/core";
-import { exitSuggestion } from "@tiptap/suggestion";
+import type { Editor } from "@tiptap/core";
 import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "~/components/ui/command.tsx";
 import { Popover, PopoverContent } from "~/components/ui/popover.tsx";
 import { ShortcutHint } from "~/components/ui/shortcut-hint.tsx";
 import { insertEmoji } from "~/lib/editor/emoji-suggestion.ts";
 import {
+  closeSlashMenu,
   insertCheckbox,
   insertSimpleBlock,
-  SLASH_MENU_KEY,
   type SlashBlock,
   type SlashItem,
+  type SlashSession,
 } from "~/lib/editor/slash-menu.ts";
 import { insertLink } from "~/lib/editor/wiki-link.ts";
 import { localDate } from "~/lib/local-date.ts";
@@ -37,14 +37,8 @@ import { useEnsureDaily } from "../notes/use-open-daily.ts";
 import { KIND_LOOK } from "./block-kinds.ts";
 import { createSuggestionBridge } from "./suggestion-bridge.ts";
 
-interface SlashSession {
-  editor: Editor;
-  items: SlashItem[];
-  range: Range;
-}
-
 export const createSlashMenu = () =>
-  createSuggestionBridge<SlashItem, SlashSession>((props) => ({
+  createSuggestionBridge<SlashSession, SlashSession>((props) => ({
     editor: props.editor,
     items: props.items,
     range: props.range,
@@ -99,6 +93,10 @@ export function SlashMenu({
   useEffect(() => setActive(0), [itemsKey]);
 
   const choose = ({ editor, range }: SlashSession, item: SlashItem) => {
+    // Opened with no "/", there is nothing to take out that would close it.
+    if (range.from === range.to) {
+      closeSlashMenu(editor);
+    }
     switch (item.block) {
       case "task":
       case "emoji":
@@ -168,7 +166,7 @@ export function SlashMenu({
         open={session !== null && items.length > 0}
         onOpenChange={(open) => {
           if (!open && session) {
-            exitSuggestion(session.editor.view, SLASH_MENU_KEY);
+            closeSlashMenu(session.editor);
           }
         }}
       >
