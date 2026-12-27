@@ -16,7 +16,7 @@ import type { ConvexReactClient } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api.js";
 import type { Id } from "../../convex/_generated/dataModel.js";
-import { LIST_LIMIT, OPEN_TASK_LIMIT } from "../../convex/limits.ts";
+import { LIST_LIMIT, OPEN_TASK_LIMIT, TASK_REREAD_LIMIT } from "../../convex/limits.ts";
 import type { Place } from "../../convex/taskChanges.ts";
 import { CLOSED_STATUSES, isClosed, OPEN_STATUSES, type Status } from "../../convex/taskStatus.ts";
 import { known } from "./known.ts";
@@ -74,6 +74,28 @@ const GAP_PAGE = 20;
  */
 export const REREAD_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Where the device keeps them may never answer (login-copy.ts). They are read from the server after this. */
+const STORE_WAIT_MS = 3000;
+
+const FIRST_WAIT_MS = 60 * 1000;
+const LONGEST_WAIT_MS = 3 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How long to wait before all of them are read again (`TASK_REREAD_LIMIT`). Counts it as done then. */
+function readLimiter(now: () => number): () => number {
+  let reads: number[] = [];
+  return () => {
+    const at = now();
+    reads = reads.filter((read) => Math.abs(at - read) < DAY_MS);
+    const over = reads.length - TASK_REREAD_LIMIT;
+    const last = reads.at(-1) ?? at;
+    const wait = over < 0 ? 0 : Math.min(FIRST_WAIT_MS * 2 ** over, LONGEST_WAIT_MS);
+    const next = Math.max(at, last + wait);
+    reads.push(next);
+    return next - at;
+  };
+}
+
 const placeOf = ({ closedAt, _creationTime }: Task): Place => ({ closedAt, madeAt: _creationTime });
 
 /** Those closed last first. One closed at a time not known was closed before all others. */
@@ -130,6 +152,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
   let subscribers = 0;
   let stop = noop;
   let result = (): Tasks | undefined => undefined;
+  const nextRead = readLimiter(now);
 
   function start(): () => void {
     let isOver = false;
@@ -141,7 +164,10 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
     /** The changes since the base are asked for, and the last answer is still to an earlier one. */
     let isMoving = false;
     let isReading = false;
+    let wait: ReturnType<typeof setTimeout> | undefined;
     const filling = new Set<Status>();
+    /** Of the last page that was older than the base. */
+    let olderAt: bigint | undefined;
     /** Numbers the subscriptions: only the last one says what to read next. */
     let asked = 0;
     result = () => list;
@@ -169,20 +195,28 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       }
     }
 
-    async function readAll(): Promise<void> {
+    function readAll(): void {
       if (isReading) {
         return;
       }
       isReading = true;
+      const ms = nextRead();
+      if (ms === 0) {
+        void readPages();
+        return;
+      }
+      if (list === undefined) {
+        readWhole(new Error("바뀐 태스크를 이어 읽을 수 없습니다"));
+        return;
+      }
+      console.warn(`태스크 목록을 너무 자주 모두 읽어 ${Math.round(ms / 1000)}초 뒤에 다시 읽습니다.`);
+      wait = setTimeout(() => void readPages(), ms);
+    }
+
+    async function readPages(): Promise<void> {
       try {
         const pages = await Promise.all([...OPEN_STATUSES, ...CLOSED_STATUSES].map(pagesOf));
         if (isOver) {
-          return;
-        }
-        const [first] = pages;
-        if (pages.some(({ epoch }) => epoch !== first.epoch)) {
-          isReading = false;
-          await readAll();
           return;
         }
         const tasks = new Map(pages.flatMap((page) => page.tasks.map((task) => [task._id, task] as const)));
@@ -194,14 +228,15 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
         // What changed while they were read is told again: the changes are asked for since before the first of them.
         // biome-ignore lint/complexity/useMathMinMax: Math.min does not take a bigint.
         const at = pages.map((page) => page.at).reduce((a, b) => (a < b ? a : b));
-        base = { epoch: first.epoch, at, readAt: now(), tasks: [...tasks.values()], ends };
+        // The earliest: with a new one in between, the server then says to read again.
+        const epoch = Math.min(...pages.map((page) => page.epoch));
+        base = { epoch, at, readAt: now(), tasks: [...tasks.values()], ends };
         store?.put(base);
         answer = undefined;
+        isReading = false;
         follow();
       } catch (error) {
         readWhole(error);
-      } finally {
-        isReading = false;
       }
     }
 
@@ -251,7 +286,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
         }
         if (next === null) {
           if (mine === asked) {
-            void readAll();
+            readAll();
           }
           return;
         }
@@ -298,6 +333,17 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
         if (isOver || base === undefined || page.epoch !== base.epoch || base.ends[status] !== after) {
           return;
         }
+        // From before the last change in the base, it would bring back what that changed. Asked for again, but not of
+        // a server that has gone back and says the same.
+        if (page.at < base.at) {
+          if (page.at === olderAt) {
+            return;
+          }
+          olderAt = page.at;
+          filling.delete(status);
+          await fill(status, after);
+          return;
+        }
         const ends = {
           ...base.ends,
           [status]: page.isLast ? undefined : placeOf(known(page.tasks.at(-1), "the last 태스크 of a full page")),
@@ -318,7 +364,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       if (isOver || isMoving || base === undefined || answer === undefined) {
         return;
       }
-      const isStale = now() - base.readAt > REREAD_MS;
+      const isStale = !isReading && Math.abs(now() - base.readAt) > REREAD_MS;
       // Asking since the same time again would have the same answer.
       const isAhead = answer.at > base.at && (answer.isCut || answer.changes.length >= TAKEN_IN_AT);
       if (!(isAhead || isStale)) {
@@ -331,7 +377,7 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
       stopWaiting?.();
       stopWaiting = null;
       if (isStale && !answer.isCut) {
-        void readAll();
+        readAll();
         return;
       }
       base = takenIn(base, answer);
@@ -341,19 +387,23 @@ export function createSyncedTasks(client: Client, store: BaseStore | null, now: 
 
     function over(): void {
       isOver = true;
+      clearTimeout(wait);
       stopWaiting?.();
       stopWaiting = null;
       leave();
       leave = noop;
     }
 
-    void (store?.ready ?? Promise.resolve()).then(() => {
+    const late = new Promise<void>((resolve) => {
+      setTimeout(resolve, STORE_WAIT_MS);
+    });
+    void Promise.race([store?.ready, late]).then(() => {
       if (isOver) {
         return;
       }
       base = store?.get();
       if (base === undefined) {
-        void readAll();
+        readAll();
       } else {
         follow();
       }
