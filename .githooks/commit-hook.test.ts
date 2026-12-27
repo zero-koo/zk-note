@@ -6,14 +6,14 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import process from "node:process";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
@@ -25,6 +25,16 @@ const ENV = {
   GIT_CONFIG_SYSTEM: devNull,
 };
 const OWN_CHECK = '#!/bin/sh\n! git diff --cached | grep -q "MY SECRET"\n';
+
+const STORE = realpathSync("node_modules/.pnpm");
+/**
+ * 훅과 아래의 테스트가 읽는 패키지가 STORE 의 어디에 있는지. node_modules 의 링크는 여기서 한 번만 읽는다. 다른 `pnpm <명령>` 이
+ * 의존성을 다시 설치하면 그 링크가 모두 지워졌다 만들어지고, 그동안 Biome 은 패키지의 타입을 읽지 못한다(zk-note#198).
+ */
+const PACKAGES = ["@biomejs/biome", "@tanstack/react-router"].map((name) => ({
+  name,
+  place: relative(STORE, realpathSync(join("node_modules", name))),
+}));
 
 let repo: string;
 
@@ -43,9 +53,14 @@ beforeEach(() => {
   for (const path of NEEDED) {
     cpSync(path, join(repo, path), { recursive: true });
   }
-  mkdirSync(join(repo, "node_modules"));
-  for (const name of readdirSync("node_modules")) {
-    symlinkSync(resolve("node_modules", name), join(repo, "node_modules", name));
+  const modules = join(repo, "node_modules");
+  mkdirSync(modules);
+  symlinkSync(STORE, join(modules, ".pnpm"));
+  for (const { name, place } of PACKAGES) {
+    const folder = dirname(join(modules, name));
+    mkdirSync(folder, { recursive: true });
+    // pnpm 의 것처럼 상대 경로여야 한다. 절대 경로로 .pnpm 을 가리키면 Biome 이 타입을 읽지 못한다.
+    symlinkSync(relative(folder, join(modules, ".pnpm", place)), join(modules, name));
   }
   git("init", "-q");
   writeFileSync(join(repo, ".git/hooks/pre-commit"), OWN_CHECK, { mode: 0o755 });
