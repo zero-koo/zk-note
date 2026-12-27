@@ -13,6 +13,12 @@ const arrive = (font: string) => {
   }
 };
 
+/** Of the app just started. The platform too, which it loads by itself: on a busy machine that outlasts a `waitFor`. */
+async function load() {
+  await (await import("../platform/index.tsx")).getPlatform();
+  return import("../appearance.ts");
+}
+
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
@@ -25,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 afterEach(() => void Reflect.deleteProperty(navigator, "serviceWorker"));
 
 it("받는 중에 다른 글꼴을 고르면, 먼저 고른 것이 늦게 와도 나중 것으로 남는다", async () => {
-  const { chooseFont } = await import("../appearance.ts");
+  const { chooseFont } = await load();
   const first = chooseFont("noto-serif-kr");
   const second = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -68,7 +74,7 @@ function stubCaches(): { kept: () => string[]; deleteAll: () => void } {
 
 it("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont } = await import("../appearance.ts");
+  const { chooseFont } = await load();
   const first = chooseFont("noto-serif-kr");
   const second = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(4));
@@ -82,7 +88,7 @@ it("늦게 온 글꼴은 남기지 않고, 쓰는 글꼴만 남긴다", async ()
 
 it("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont } = await import("../appearance.ts");
+  const { chooseFont } = await load();
   const text = chooseFont("pen");
   const code = chooseFont("d2coding");
   await vi.waitFor(() => expect(held).toHaveLength(3));
@@ -100,10 +106,10 @@ it("글꼴과 코드 글꼴을 함께 받아도 둘 다 입혀지고 남는다",
 
 it("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
   const { kept } = stubCaches();
-  const { chooseFont, useAppearance } = await import("../appearance.ts");
+  const { chooseFont, useAppearance } = await load();
   renderHook(useAppearance);
   vi.resetModules();
-  const elsewhere = (await import("../appearance.ts")).chooseFont("pen");
+  const elsewhere = (await load()).chooseFont("pen");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   arrive("pen");
   await elsewhere;
@@ -116,7 +122,7 @@ it("다른 탭에서 고른 글꼴을 지우지 않는다", async () => {
 
 it("받는 동안 다른 탭이 캐시를 지워도 고른 글꼴이 남는다", async () => {
   const { kept, deleteAll } = stubCaches();
-  const { chooseFont } = await import("../appearance.ts");
+  const { chooseFont } = await load();
   const chosen = chooseFont("gowun-dodum");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   deleteAll();
@@ -134,7 +140,7 @@ it("데스크톱 앱은 캐시에 담지 못하는 주소에서도 글꼴을 바
   };
   vi.stubGlobal("caches", { open: async () => ({ match: refuse, put: refuse, keys: async () => [] }) });
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
-  const { chooseFont } = await import("../appearance.ts");
+  const { chooseFont } = await load();
   const chosen = chooseFont("noto-serif-kr");
   await vi.waitFor(() => expect(held).toHaveLength(2));
   arrive("noto-serif-kr");
@@ -148,7 +154,7 @@ it("모르는 값이 남아 있으면 기본 글꼴과 크기로 켜진다", asy
   localStorage.setItem("zk-note.text-size", "huge");
   localStorage.setItem("zk-note.code-font", "pen");
   localStorage.setItem("zk-note.line-height", "2");
-  const { APPLY_APPEARANCE, useAppearance } = await import("../appearance.ts");
+  const { APPLY_APPEARANCE, useAppearance } = await load();
   // biome-ignore lint/nursery/noImpliedEval: The page has this script as text in its <head>, and it is run here as it is there.
   new Function(APPLY_APPEARANCE)();
   expect(document.documentElement.getAttribute("style")).toBeNull();

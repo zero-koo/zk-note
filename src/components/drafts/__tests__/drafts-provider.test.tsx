@@ -265,7 +265,8 @@ describe("<DraftsProvider />", () => {
     await act(() => vi.advanceTimersByTimeAsync(SLOW_MS));
     await screen.findByText(/보내지 못한 편집 1개가 이 기기에 있습니다/u);
     expect(applyDetail).not.toHaveBeenCalled();
-    expect(persist).toHaveBeenCalledOnce();
+    // Asked for in an effect, which on a busy machine runs after the screen is found.
+    await waitFor(() => expect(persist).toHaveBeenCalledOnce());
 
     view.rerender(app(true));
     await waitFor(() => expect(applyDetail).toHaveBeenCalledOnce());
