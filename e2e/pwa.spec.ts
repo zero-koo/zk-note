@@ -178,6 +178,7 @@ test("로그인하고 돌아오는 사이 워커가 자리를 잡아도, 새로 
   await openNewNote(page);
   await write(page, "끊기 전에 쓴 글");
   await saved(page);
+  await untilInstalled(page);
 
   await network.goOffline();
   await write(page, ", 끊긴 뒤에 쓴 글");
