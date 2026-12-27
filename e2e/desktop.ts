@@ -46,6 +46,7 @@ export class Desktop {
   #download = Promise.resolve();
   #filePut = Promise.resolve();
   #unsavedRead = Promise.resolve();
+  #unsavedKept = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
   /** Whether it has said so (src-tauri/src/quit.rs). */
@@ -194,6 +195,13 @@ export class Desktop {
     return resolve;
   }
 
+  /** What is being written in the 빠른 캡처 is kept, and until the returned function is called the page is not told so. */
+  slowKeeping(): () => void {
+    const { promise, resolve } = gate();
+    this.#unsavedKept = promise;
+    return resolve;
+  }
+
   /** The edits not sent yet, in the app's own directory. Without the real ids of things made here, which stay. */
   get drafts(): string[] {
     return [...this.#drafts].filter(([key]) => !key.includes("/made-")).map(([, value]) => value);
@@ -260,6 +268,7 @@ export class Desktop {
       }
       case "capture_keep_unsaved":
         this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
+        await this.#unsavedKept;
         return { value: null };
       case "capture_save":
         if (this.refusesCapture) {
