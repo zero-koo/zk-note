@@ -45,6 +45,10 @@ export function watchServiceWorker(onFound: (update: PendingUpdate) => void): ()
       if (signal.aborted) {
         return;
       }
+      // Left out for good if it was on its way as the worker took over, like the way back from a first login.
+      if (container.controller === null) {
+        registration.active?.postMessage("claim");
+      }
       const tell = async () => {
         const { waiting, active } = registration;
         if (active !== null && (await isNews(waiting)) && !signal.aborted) {

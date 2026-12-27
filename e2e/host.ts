@@ -26,22 +26,16 @@ const TYPES: Record<string, string> = {
 /** `__CONVEX_VERSION__` (vite.config.ts), as built. */
 const CONVEX_VERSION = /"[0-9a-f]{16}"/gu;
 
-/**
- * The whole app is on this device, and the page goes through the service worker. A page on its way as the worker took
- * over is left out of it for good, with no `controllerchange` to come: like the 사용자's, it is in from its next load on.
- */
-export async function untilInstalled(page: Page): Promise<void> {
-  const isControlled = await page.evaluate(async () => {
-    const worker = (await navigator.serviceWorker.ready).active!;
-    while (worker.state !== "activated") {
-      await new Promise((changed) => worker.addEventListener("statechange", changed, { once: true }));
+/** The whole app is on this device, and the page goes through the service worker. */
+export const untilInstalled = (page: Page) =>
+  page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (navigator.serviceWorker.controller === null) {
+      await new Promise((controlled) =>
+        navigator.serviceWorker.addEventListener("controllerchange", controlled, { once: true }),
+      );
     }
-    return navigator.serviceWorker.controller !== null;
   });
-  if (!isControlled) {
-    await page.reload();
-  }
-}
 
 export class Host {
   readonly url: string;
@@ -51,6 +45,7 @@ export class Host {
   readonly log: string[] = [];
   readonly #server: Server;
   readonly #dir: string;
+  readonly #held = new Map<string, Promise<void>>();
 
   private constructor(server: Server, dir: string) {
     this.#server = server;
@@ -68,13 +63,27 @@ export class Host {
         response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
         return;
       }
-      const { status, type, body } = host.#answer(new URL(request.url!, "http://host").pathname);
+      const { pathname } = new URL(request.url!, "http://host");
+      await host.#held.get(pathname);
+      const { status, type, body } = host.#answer(pathname);
       response.writeHead(status, { "Content-Type": type, "Cache-Control": "public, max-age=0, must-revalidate" }).end(body);
     });
     await new Promise<void>((listening) => server.listen(port, "127.0.0.1", listening));
     host = new Host(server, dir);
     host.deployFirst();
     return host;
+  }
+
+  /** The answers for `path` wait, until what this returns is called. */
+  hold(path: string): () => void {
+    let letThrough = () => {};
+    this.#held.set(
+      path,
+      new Promise((through) => {
+        letThrough = through;
+      }),
+    );
+    return letThrough;
   }
 
   /** The version it started with, once more after `deploy`: a rollback. */

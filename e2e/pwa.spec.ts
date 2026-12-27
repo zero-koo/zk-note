@@ -159,6 +159,36 @@ test.describe("네트워크가 전혀 없을 때", () => {
   });
 });
 
+test("로그인하고 돌아오는 사이 워커가 자리를 잡아도, 새로 열지 않고 끊긴 채 열어 보지 않은 화면이 열린다", async ({
+  context,
+  host,
+  network,
+  page,
+  user,
+}) => {
+  const letWorkerIn = host.hold("/sw.js");
+  const letBack = host.hold("/auth/callback");
+  const signedIn = signIn(page, user);
+  await expect.poll(() => host.log.some((asked) => asked.startsWith("GET /auth/callback"))).toBe(true);
+  letWorkerIn();
+  await untilSwitched(await context.newPage(), host);
+  letBack();
+  await signedIn;
+  await mark(page);
+  await openNewNote(page);
+  await write(page, "끊기 전에 쓴 글");
+  await saved(page);
+  await untilInstalled(page);
+
+  await network.goOffline();
+  await write(page, ", 끊긴 뒤에 쓴 글");
+  await page.getByRole("link", { name: "캘린더" }).click();
+  await expect(page.getByRole("button", { name: "다음 달" })).toBeVisible();
+  await page.goBack();
+  await expect(body(page)).toHaveText("끊기 전에 쓴 글, 끊긴 뒤에 쓴 글");
+  expect(await isSamePage(page)).toBe(true);
+});
+
 test("서비스 워커는 로그인이 돌아오는 주소와 Convex 를 건드리지 않는다", async ({ host, network: _, page, user }) => {
   await page.goto("/");
   await expect(loginButton(page)).toBeVisible();
