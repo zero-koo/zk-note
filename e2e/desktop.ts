@@ -26,6 +26,15 @@ const runCallback = (page: Page, handler: number, payload?: object): Promise<voi
     [handler, payload] as const,
   );
 
+/** What waits for `promise` goes on once `resolve` is called. */
+function gate(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 export class Desktop {
   /** The version on the update channel, or null when the app has the newest. */
   released: string | null = null;
@@ -36,6 +45,7 @@ export class Desktop {
   readonly #files = new Map<string, number[]>();
   #download = Promise.resolve();
   #filePut = Promise.resolve();
+  #unsavedRead = Promise.resolve();
   /** What the page listens for a quit with. */
   #quitHandler: number | null = null;
   /** Whether it has said so (src-tauri/src/quit.rs). */
@@ -165,20 +175,23 @@ export class Desktop {
 
   /** The version takes until the returned function is called to arrive. */
   slowDownload(): () => void {
-    let arrive = () => {};
-    this.#download = new Promise((resolve) => {
-      arrive = resolve;
-    });
-    return arrive;
+    const { promise, resolve } = gate();
+    this.#download = promise;
+    return resolve;
   }
 
   /** A file takes until the returned function is called to be written. */
   slowFiles(): () => void {
-    let arrive = () => {};
-    this.#filePut = new Promise((resolve) => {
-      arrive = resolve;
-    });
-    return arrive;
+    const { promise, resolve } = gate();
+    this.#filePut = promise;
+    return resolve;
+  }
+
+  /** What was left unsaved in the 빠른 캡처 takes until the returned function is called to be read. */
+  slowUnsaved(): () => void {
+    const { promise, resolve } = gate();
+    this.#unsavedRead = promise;
+    return resolve;
   }
 
   /** The edits not sent yet, in the app's own directory. Without the real ids of things made here, which stay. */
@@ -240,8 +253,11 @@ export class Desktop {
       case "capture_pause_shortcut":
       case "capture_resume_shortcut":
         return { value: null };
-      case "capture_unsaved":
-        return { value: this.#unsavedCaptures.get(this.#captureOwner) ?? null };
+      case "capture_unsaved": {
+        const unsaved = this.unsavedCapture ?? null;
+        await this.#unsavedRead;
+        return { value: unsaved };
+      }
       case "capture_keep_unsaved":
         this.#unsavedCaptures.set(this.#captureOwner, args.unsaved as unknown as UnsavedCapture);
         return { value: null };
