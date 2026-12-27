@@ -2,7 +2,7 @@
 /**
  * The 태스크 list an app keeps up from what changed (`src/lib/synced-tasks.ts`)
  * against what `tasks.list` answers, after edits of every kind picked at
- * random (ADR-0058). The limits are small here, so that the closed 태스크 a
+ * random (ADR-0059). The limits are small here, so that the closed 태스크 a
  * list leaves out, and changes that come cut short, are among them.
  */
 import type { FunctionReference } from "convex/server";

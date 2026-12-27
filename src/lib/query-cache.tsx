@@ -60,7 +60,7 @@ interface Entry {
   unsubscribe: () => void;
 }
 
-/** The one query that is not subscribed to as it is: the whole of it would be read on every change to any 태스크 (ADR-0058). */
+/** The one query that is not subscribed to as it is: the whole of it would be read on every change to any 태스크 (ADR-0059). */
 const TASK_LIST = cacheKey(api.tasks.list, {});
 
 export interface QueryCache {

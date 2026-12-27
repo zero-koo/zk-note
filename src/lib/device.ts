@@ -31,7 +31,7 @@ let tasksKept: DeviceCache | null = null;
  * What `Base` looks like. Apart from the results, which every change of
  * `convex/` throws away: its 태스크 are the documents as they are on the
  * server, whatever version answers, and reading them all is what it saves
- * (ADR-0058). Raise it when `Base`, or what `taskChanges` gives of a 태스크, changes.
+ * (ADR-0059). Raise it when `Base`, or what `taskChanges` gives of a 태스크, changes.
  */
 const BASE_SHAPE = 1;
 const BASE_KEY = "base";

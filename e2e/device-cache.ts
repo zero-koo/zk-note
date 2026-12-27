@@ -22,7 +22,7 @@ const rowsOf = (page: Page, database: "zk-note-cache" | "zk-note-tasks") =>
 /** The queries this browser keeps results of, each after its owner, which starts with the version of `convex/`. Read past the app, which may not be open. */
 export const kept = (page: Page) => rowsOf(page, "zk-note-cache");
 
-/** The 태스크 that changes are read on top of (ADR-0058), once a title is among them. */
+/** The 태스크 that changes are read on top of (ADR-0059), once a title is among them. */
 export const untilTasksKept = (page: Page, title: string) =>
   expect.poll(async () => (await rowsOf(page, "zk-note-tasks")).some((row) => row.includes(title))).toBe(true);
 

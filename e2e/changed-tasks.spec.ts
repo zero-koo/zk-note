@@ -1,4 +1,4 @@
-/** The 태스크 list reads only what changed, also after the app was closed (ADR-0058). */
+/** The 태스크 list reads only what changed, also after the app was closed (ADR-0059). */
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";

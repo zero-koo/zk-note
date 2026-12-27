@@ -1,5 +1,5 @@
 /**
- * The answer of `tasks.list`, kept up by reading only what changed (ADR-0058).
+ * The answer of `tasks.list`, kept up by reading only what changed (ADR-0059).
  *
  * Subscribed to as other queries are, it is read whole again on every change
  * to any 태스크. Here the 태스크 are read once, a page at a time, and kept on

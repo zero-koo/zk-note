@@ -1,7 +1,7 @@
 // convex/taskChanges.ts
 //
 // How an app keeps the answer of `tasks.list` without reading it whole each
-// time a 태스크 changes (ADR-0058): it reads the 태스크 once, a `page` at a
+// time a 태스크 changes (ADR-0059): it reads the 태스크 once, a `page` at a
 // time, and from then on what changed `since` (`src/lib/synced-tasks.ts`).
 // What changed is told by `trackedDb.ts`.
 

@@ -67,7 +67,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
-| `untilTasksKept(page, title)` | 태스크 목록의 바탕(ADR-0058)에 그 태스크가 남기를 기다린다. 다시 열 때 목록을 모두 읽지 않는 것을 볼 때 쓴다 |
+| `untilTasksKept(page, title)` | 태스크 목록의 바탕(ADR-0059)에 그 태스크가 남기를 기다린다. 다시 열 때 목록을 모두 읽지 않는 것을 볼 때 쓴다 |
 | `forgetKept(page)` | 이 기기에 남은 쿼리 결과와 태스크 목록의 바탕을 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다. 앱의 저장과 겹쳐 충돌 사본이 되면 실패하므로, 앱이 쓴 것이 서버에 닿은 뒤에 부른다 |
 | `holdFiles(page)` | 아직 열지 않은 화면의 파일을 붙잡는다. 주소만 바뀌고 앞 화면이 남아 있는 사이를 볼 때 쓴다. 돌려준 함수를 부르면 보낸다. `serviceWorkers: "block"` 을 켠 테스트에서 쓴다 |

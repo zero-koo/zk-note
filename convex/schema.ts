@@ -322,7 +322,7 @@ export default defineSchema({
     }),
 
   // When each 태스크 was last changed, one that is gone too (trackedDb.ts,
-  // ADR-0058). By when it was committed: a change committed later never has
+  // ADR-0059). By when it was committed: a change committed later never has
   // an earlier time, as one by a clock may.
   taskChanges: defineTable({
     userId: v.id("users"),

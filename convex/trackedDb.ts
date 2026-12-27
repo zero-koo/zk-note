@@ -1,7 +1,7 @@
 // convex/trackedDb.ts
 //
 // Every write to `tasks` leaves a row in `taskChanges` in the same
-// transaction (ADR-0058), so that an app that keeps the 태스크 reads only
+// transaction (ADR-0059), so that an app that keeps the 태스크 reads only
 // those changed since. It is done here, in the `db` that every mutation is
 // given, and not where each write is: one that forgot would leave an app
 // showing an old 태스크 for good. Mutations are declared with the wrappers of

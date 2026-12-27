@@ -75,7 +75,7 @@ node backup/drill.ts ~/zk-note-backups/daily/prod-2026-12-25.zip
    npx convex import --deployment dependable-dragon-182 --replace-all ~/zk-note-backups/daily/prod-YYYY-MM-DD.zip
    ```
 
-5. 앱을 열기 전에, 기기에 남은 태스크 목록을 버리고 되살린 것을 모두 다시 읽게 한다. 되살리기는 바뀐 태스크를 적지 않는다(ADR-0058).
+5. 앱을 열기 전에, 기기에 남은 태스크 목록을 버리고 되살린 것을 모두 다시 읽게 한다. 되살리기는 바뀐 태스크를 적지 않는다(ADR-0059).
 
    ```sh
    npx convex run --deployment dependable-dragon-182 trackedDb:renew
