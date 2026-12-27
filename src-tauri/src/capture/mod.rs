@@ -104,7 +104,24 @@ pub struct Showing {
 }
 
 #[derive(Default)]
-pub struct Capture(Mutex<Kept>);
+struct Memory {
+    kept: Kept,
+    /// What `capture.json` has. It is behind when the disk had no room, and the next change writes all of it.
+    on_disk: Kept,
+}
+
+impl Memory {
+    fn write(&mut self, dir: &Path) -> Result<(), String> {
+        if self.kept != self.on_disk {
+            write(dir, &self.kept)?;
+            self.on_disk = self.kept.clone();
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Capture(Mutex<Memory>);
 
 thread_local! {
     /// The shortcut in force, on the main thread.
@@ -118,29 +135,39 @@ pub struct Shortcut {
 }
 
 impl Capture {
+    /// In force even where it cannot be written: the next 사용자 is not to see what the one before was writing.
     fn change(&self, dir: &Path, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
-        let mut kept = self.0.lock().map_err(|e| e.to_string())?;
-        let mut next = kept.clone();
-        change(&mut next);
-        if next != *kept {
-            write(dir, &next)?;
-            *kept = next;
+        let mut memory = self.0.lock().map_err(|e| e.to_string())?;
+        change(&mut memory.kept);
+        memory.write(dir)
+    }
+
+    /// One that cannot be written is not taken: the settings say it was not changed.
+    fn choose_shortcut(&self, dir: &Path, keys: Option<String>) -> Result<(), String> {
+        let mut memory = self.0.lock().map_err(|e| e.to_string())?;
+        let before = std::mem::replace(&mut memory.kept.shortcut, keys);
+        let written = memory.write(dir);
+        if written.is_err() {
+            memory.kept.shortcut = before;
         }
-        Ok(())
+        written
     }
 
     fn get<T>(&self, read: impl FnOnce(&Kept) -> T) -> Result<T, String> {
-        Ok(read(&*self.0.lock().map_err(|e| e.to_string())?))
+        Ok(read(&self.0.lock().map_err(|e| e.to_string())?.kept))
     }
 
     /// What waits for `user_id`, who is logged in. `tell` is called when it was another until now.
     fn waiting(&self, dir: &Path, user_id: &str, tell: impl FnOnce()) -> Result<Vec<(String, String)>, String> {
-        let captures = dir.join("captures");
-        adopt(&captures, user_id)?;
-        if self.get(|kept| kept.owner.as_deref() != Some(user_id))? {
-            self.change(dir, |kept| kept.log_in(user_id))?;
+        let is_another = self.get(|kept| kept.owner.as_deref() != Some(user_id))?;
+        if let Err(e) = self.change(dir, |kept| kept.log_in(user_id)) {
+            eprintln!("capture: who logged in is not on disk: {e}");
+        }
+        if is_another {
             tell();
         }
+        let captures = dir.join("captures");
+        adopt(&captures, user_id)?;
         list(&captures, user_id)
     }
 }
@@ -166,8 +193,9 @@ fn write(dir: &Path, kept: &Kept) -> Result<(), String> {
 pub fn start(app: &AppHandle) {
     match data_dir(app) {
         Ok(dir) => {
-            if let Ok(mut kept) = app.state::<Capture>().0.lock() {
-                *kept = read(&dir);
+            if let Ok(mut memory) = app.state::<Capture>().0.lock() {
+                let kept = read(&dir);
+                *memory = Memory { on_disk: kept.clone(), kept };
             }
         }
         Err(e) => eprintln!("capture: no place to keep anything: {e}"),
@@ -228,7 +256,7 @@ pub fn capture_set_shortcut(
     keys: Option<String>,
 ) -> Result<Option<Problem>, String> {
     let problem = problem_of(keys.as_deref());
-    let kept = if problem.is_none() { capture.change(&data_dir(&app)?, |kept| kept.shortcut = keys) } else { Ok(()) };
+    let kept = if problem.is_none() { capture.choose_shortcut(&data_dir(&app)?, keys) } else { Ok(()) };
     take_up_shortcut(&app)?;
     kept.map(|()| problem)
 }
@@ -410,6 +438,31 @@ mod tests {
 
         capture.waiting(&dir, "u1", || ()).unwrap();
         assert_eq!(unsaved_text(&capture).as_deref(), Some("우유"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_found_no_room_is_written_once_there_is() {
+        let dir = temp("room-again");
+        let capture = Capture::default();
+        refuse_writes(&dir);
+        capture.waiting(&dir, "u1", || ()).unwrap();
+        assert!(capture.change(&dir, |kept| kept.keep_unsaved(Some("u1".into()), unsaved("우유"))).is_err());
+        assert_eq!(read(&dir), Kept::default());
+
+        fs::remove_dir(dir.join("capture.json.tmp")).unwrap();
+        capture.waiting(&dir, "u1", || panic!("nobody else logged in")).unwrap();
+        assert_eq!((read(&dir).writer(), read(&dir).unsaved()), ("u1", Some(&unsaved("우유"))));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_shortcut_that_cannot_be_written_is_not_taken() {
+        let dir = temp("shortcut");
+        let capture = Capture::default();
+        refuse_writes(&dir);
+        assert!(capture.choose_shortcut(&dir, None).is_err());
+        assert_eq!(capture.get(|kept| kept.shortcut.clone()).unwrap().as_deref(), Some(DEFAULT_SHORTCUT));
         fs::remove_dir_all(dir).unwrap();
     }
 
