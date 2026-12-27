@@ -7,7 +7,7 @@ import { cronJobs } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc } from "./_generated/dataModel.js";
-import { internalMutation, type MutationCtx } from "./_generated/server.js";
+import type { MutationCtx } from "./_generated/server.js";
 import { AGENT_EDIT_RETENTION_MS } from "./agentEdits.ts";
 import { APPLIED_EDIT_RETENTION_MS } from "./appliedEdits.ts";
 import { ORPHAN_RETENTION_MS, purgeAttachment } from "./attachments.ts";
@@ -16,6 +16,7 @@ import { deleteNote } from "./notes.ts";
 import { continueRename } from "./tags.ts";
 import { deleteTask } from "./tasks.ts";
 import { indexTaskText } from "./taskTexts.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 const PURGE_BATCH = 100;
 

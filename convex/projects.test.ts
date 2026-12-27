@@ -329,3 +329,23 @@ describe("a 하위 태스크 without a 프로젝트 follows its 상위's", () =>
     expect(await followed(asMe, nested)).toBe(blog);
   });
 });
+
+describe("a 프로젝트 with as many 태스크 as can be placed at once", () => {
+  it.each(["none", "trash", "project"] as const)("is removed within what one transaction may read: %s", async (to) => {
+    const { t, asMe, me } = await twoOwners({ transactionLimits: true });
+    const projectId = await asMe.mutation(api.projects.create, { name: "큰 것" });
+    const other = await asMe.mutation(api.projects.create, { name: "받을 것" });
+    for (let made = 0; made < PROJECT_TASK_LIMIT; made += 100) {
+      await t.run(async (ctx) => {
+        for (let i = 0; i < 100; i++) {
+          const task = { userId: me, title: "일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
+          await ctx.db.insert("tasks", { ...task, projectId, number: made + i + 1 });
+        }
+      });
+    }
+
+    await asMe.mutation(api.projects.remove, { projectId, placement: to === "project" ? { to, projectId: other } : { to } });
+
+    expect(await asMe.query(api.projects.list, {})).toHaveLength(1);
+  });
+});

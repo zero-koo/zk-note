@@ -15,8 +15,9 @@ import type { RegisteredMutation, RegisteredQuery } from "convex/server";
 import { ConvexError, type ObjectType, type PropertyValidators, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx, QueryCtx } from "./_generated/server.js";
-import { internalMutation, internalQuery, mutation, query } from "./_generated/server.js";
+import { internalQuery, mutation, query } from "./_generated/server.js";
 import type { TokenScope } from "./tokenHash.ts";
+import { internalMutation, tracked } from "./trackedDb.ts";
 
 /** The 사용자 record that owns a document. */
 export type Owner = Doc<"users">;
@@ -146,8 +147,10 @@ export function ownerMutation<Args extends PropertyValidators, Output>(fn: {
 }): RegisteredMutation<"public", ObjectType<Args>, Promise<Output>> {
   return mutation({
     args: fn.args,
-    handler: (async (ctx: MutationCtx, args: ObjectType<Args>) =>
-      fn.handler({ ...ctx, owner: await resolveOwner(ctx) }, args)) as never,
+    handler: (async (ctx: MutationCtx, args: ObjectType<Args>) => {
+      const owner = await resolveOwner(ctx);
+      return await fn.handler({ ...tracked(ctx, owner._id), owner }, args);
+    }) as never,
   });
 }
 

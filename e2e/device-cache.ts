@@ -2,12 +2,11 @@
 
 import { expect, type Page } from "@playwright/test";
 
-/** The queries this browser keeps results of, each after its owner, which starts with the version of `convex/`. Read past the app, which may not be open. */
-export const kept = (page: Page) =>
+const rowsOf = (page: Page, database: "zk-note-cache" | "zk-note-tasks") =>
   page.evaluate(
-    () =>
+    (name) =>
       new Promise<string[]>((resolve, reject) => {
-        const request = indexedDB.open("zk-note-cache");
+        const request = indexedDB.open(name);
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const rows = request.result.transaction("results").objectStore("results").getAll();
@@ -17,7 +16,15 @@ export const kept = (page: Page) =>
           };
         };
       }),
+    database,
   );
+
+/** The queries this browser keeps results of, each after its owner, which starts with the version of `convex/`. Read past the app, which may not be open. */
+export const kept = (page: Page) => rowsOf(page, "zk-note-cache");
+
+/** The 태스크 that changes are read on top of (ADR-0059), once a title is among them. */
+export const untilTasksKept = (page: Page, title: string) =>
+  expect.poll(async () => (await rowsOf(page, "zk-note-tasks")).some((row) => row.includes(title))).toBe(true);
 
 /** Results are written a moment after they are shown. */
 export const untilKept = (page: Page, query: string, text: string) =>
@@ -28,14 +35,14 @@ export const untilKept = (page: Page, query: string, text: string) =>
  * nothing more: what it was about to write would be there when the next one opens.
  */
 export const forgetKept = (page: Page) =>
-  page.evaluate(
-    () =>
+  page.evaluate(async () => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (...row) {
+      return this.name === "results" ? (this.count() as IDBRequest) : put.apply(this, row);
+    };
+    const empty = (name: string) =>
       new Promise<void>((resolve, reject) => {
-        const { put } = IDBObjectStore.prototype;
-        IDBObjectStore.prototype.put = function (...row) {
-          return this.name === "results" ? (this.count() as IDBRequest) : put.apply(this, row);
-        };
-        const request = indexedDB.open("zk-note-cache");
+        const request = indexedDB.open(name);
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const tx = request.result.transaction("results", "readwrite");
@@ -45,8 +52,9 @@ export const forgetKept = (page: Page) =>
             resolve();
           };
         };
-      }),
-  );
+      });
+    await Promise.all(["zk-note-cache", "zk-note-tasks"].map(empty));
+  });
 
 /**
  * What this browser keeps of unsent edits, read past the app, after putting

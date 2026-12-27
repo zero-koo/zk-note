@@ -71,12 +71,14 @@ export const list = ownerQuery({
     linkedDate: v.optional(v.string()), // YYYY-MM-DD
     dueDate: v.optional(v.string()), // YYYY-MM-DD
   },
-  handler: async (ctx, args) => {
-    const tasks = await listed(ctx, args);
-    const followed = projectFollower(ctx, tasks);
-    return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
-  },
+  handler: async (ctx, args) => await withFollowedProjects(ctx, await listed(ctx, args)),
 });
+
+/** Each as an app's list of 태스크 has it. */
+export async function withFollowedProjects(ctx: Reader, tasks: Doc<"tasks">[]) {
+  const followed = projectFollower(ctx, tasks);
+  return await Promise.all(tasks.map(async (task) => ({ ...task, followedProjectId: await followed(task) })));
+}
 
 async function listed(
   ctx: Reader,

@@ -80,7 +80,7 @@ for (const [name, viewport] of [
     const screens = [
       ["/daily", "dailyNotes:list", page.getByLabel("노트 본문")],
       [note, "notes:get", page.getByText("문단 1", { exact: true })],
-      ["/tasks", "tasks:list", main.getByRole("checkbox", { name: "계약서 검토" })],
+      ["/tasks", "taskChanges:page", main.getByRole("checkbox", { name: "계약서 검토" })],
       [task, "tasks:get", page.getByText("댓글", { exact: true })],
       [project, "projects:get", main.getByRole("checkbox", { name: "계약서 검토" })],
       ["/projects", "projects:overview", main.getByRole("link", { name: "결제 이전" })],
@@ -170,7 +170,7 @@ for (const statuses of [[], ["todo"], ["draft", "todo", "in_progress", "in_revie
     for (const width of [1440, 900, 436, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const [path, query] of [
-        ["/tasks", "tasks:list"],
+        ["/tasks", "taskChanges:page"],
         [`/projects/${projectId}`, "projects:get"],
       ]) {
         await forgetKept(page);

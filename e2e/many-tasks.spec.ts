@@ -66,7 +66,7 @@ test("열린 태스크가 한도에 이르러도 목록이 불러온 뒤 밀리�
     await Promise.all(Array.from({ length: 25 }, (_, j) => create(page, `할 일 ${i + j}`)));
   }
   await forgetKept(page);
-  network.holdAnswersOnceAsked("tasks:list");
+  network.holdAnswersOnceAsked("taskChanges:page");
   await page.goto("/tasks");
   await expect.poll(() => network.isHoldingAnswers).toBe(true);
   await untilWaitShows(page);

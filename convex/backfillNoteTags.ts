@@ -10,10 +10,11 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server.js";
+import { internalAction, internalQuery } from "./_generated/server.js";
 import { parseDoc } from "./noteDoc.ts";
 import { indexTags } from "./notes.ts";
 import { docTags } from "./tagText.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 /** A body may be 1 MB, and as much again in its search text: these fit in the 16 MiB one transaction reads. */
 const PAGE_SIZE = 7;

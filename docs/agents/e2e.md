@@ -43,7 +43,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `chooseLogout(page)`, `unsentDialog(page)` | 로그아웃을 고르기만 하고, 못 보낸 편집을 묻는 창을 찾는다 |
 | `network.stallNextTry()` | 다음 연결 시도가 성공도 실패도 하지 않고 멈춘다 |
 | `network.holdAnswers()` / `releaseAnswers()` | 서버의 답을 붙잡았다가 순서대로 보낸다. 보낸 mutation 의 이름은 `network.mutations` 에 쌓인다. 페이지를 새로 연 뒤 「연결된 채 답만 늦는 것」을 보려면 프로젝트 화면의 「새 프로젝트 이름」 칸이 풀리기를 먼저 기다린다. 그 전에 붙잡으면 앱은 3초 뒤 끊긴 것으로 본다 |
-| `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()` |
+| `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()`. 처음 여는 태스크 목록은 `taskChanges:page` 를 묻는다 |
 | `network.unanswered` | 보냈는데 아직 답이 오지 않은 mutation 의 수. 답이 온 때부터 재는 시간을 `page.clock` 으로 넘기기 전에 0 이 되기를 기다린다 |
 | `network.refuse(mutation)` | 돌려준 함수를 부를 때까지 서버가 그 mutation 을 거절한다. 앱은 1초, 5초, 30초 뒤에 다시 보낸 다음 「확인할 것」에 남긴다. 다 기다리지 않으려면 `page.clock` 으로 넘긴다 |
 | `network.holdMutations()` / `releaseMutations()` | 브라우저가 보내는 mutation 을 붙잡았다가 순서대로 보낸다. 저장이 서버에 닿기 전에 떠나는 것을 볼 때 쓴다. 그사이 페이지가 닫히면 보내지 않는다 |
@@ -67,7 +67,8 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `watchBack(page)`, `pressBack(page)` | Android 의 뒤로 가기를 누른다. `userAgent: ANDROID` 를 켜고, 앱을 열기 전에 `watchBack` 을 부른다. `pressBack` 이 `false` 면 받는 것이 없어 화면이 넘어간다 |
 | `show(page, "hidden")` | 다른 앱이나 탭으로 바꾼 것처럼 화면이 숨었다고 알린다. `"visible"` 로 돌아온다 |
 | `untilKept(page, query, text)` | 쿼리의 결과가 이 기기에 남기를 기다린다. 끊고 다시 열어 볼 것은 「저장됨」이 아니라 이것으로 기다린다 |
-| `forgetKept(page)` | 이 기기에 남은 쿼리 결과를 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
+| `untilTasksKept(page, title)` | 태스크 목록의 바탕(ADR-0059)에 그 태스크가 남기를 기다린다. 다시 열 때 목록을 모두 읽지 않는 것을 볼 때 쓴다 |
+| `forgetKept(page)` | 이 기기에 남은 쿼리 결과와 태스크 목록의 바탕을 비우고, 열린 페이지가 더 남기지 못하게 한다. 서버의 답만으로 여는 것을 볼 때, 페이지를 새로 열기 바로 전에 쓴다 |
 | `saveElsewhere(page, noteId, doc)` | 다른 기기가 저장한 것처럼 노트의 본문을 바꾼다. 앱의 저장과 겹쳐 충돌 사본이 되면 실패하므로, 앱이 쓴 것이 서버에 닿은 뒤에 부른다 |
 | `holdFiles(page)` | 아직 열지 않은 화면의 파일을 붙잡는다. 주소만 바뀌고 앞 화면이 남아 있는 사이를 볼 때 쓴다. 돌려준 함수를 부르면 보낸다. `serviceWorkers: "block"` 을 켠 테스트에서 쓴다 |
 | `drafts(page, more?)` | 이 기기에 남은 못 보낸 편집을 읽는다. `more` 를 주면 옛 앱이 남긴 것처럼 먼저 넣는다 |

@@ -76,6 +76,7 @@ import type * as tagLines from "../tagLines.js";
 import type * as tagText from "../tagText.js";
 import type * as tags from "../tags.js";
 import type * as taskChange from "../taskChange.js";
+import type * as taskChanges from "../taskChanges.js";
 import type * as taskEdits from "../taskEdits.js";
 import type * as taskEvents from "../taskEvents.js";
 import type * as taskLinks from "../taskLinks.js";
@@ -88,6 +89,7 @@ import type * as tasksTogether from "../tasksTogether.js";
 import type * as templateDoc from "../templateDoc.js";
 import type * as timeNotices from "../timeNotices.js";
 import type * as tokenHash from "../tokenHash.js";
+import type * as trackedDb from "../trackedDb.js";
 import type * as tree from "../tree.js";
 import type * as webPush from "../webPush.js";
 
@@ -166,6 +168,7 @@ declare const fullApi: ApiFromModules<{
   tagText: typeof tagText;
   tags: typeof tags;
   taskChange: typeof taskChange;
+  taskChanges: typeof taskChanges;
   taskEdits: typeof taskEdits;
   taskEvents: typeof taskEvents;
   taskLinks: typeof taskLinks;
@@ -178,6 +181,7 @@ declare const fullApi: ApiFromModules<{
   templateDoc: typeof templateDoc;
   timeNotices: typeof timeNotices;
   tokenHash: typeof tokenHash;
+  trackedDb: typeof trackedDb;
   tree: typeof tree;
   webPush: typeof webPush;
 }>;

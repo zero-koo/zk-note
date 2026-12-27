@@ -7,6 +7,8 @@
 import type { OptimisticLocalStore } from "convex/browser";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { useQueryResult } from "~/lib/query-cache.tsx";
+import { showInChanges } from "~/lib/synced-tasks.ts";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 
@@ -19,30 +21,37 @@ interface Edit {
 export function useBlockerEdits() {
   const add = useMutation(api.tasks.addBlocker);
   const remove = useMutation(api.tasks.removeBlocker);
+  const { served: tasks = [] } = useQueryResult(api.tasks.list, {});
   // Convex shows an edit again on each answer that comes before its own: the time is that of the edit.
   return {
     addBlocker: (edit: Edit) => {
       const at = Date.now();
-      return add.withOptimisticUpdate((store) => showAdded(store, edit, at))(edit);
+      return add.withOptimisticUpdate((store) => showAdded(store, { ...edit, tasks, at }))(edit);
     },
     removeBlocker: (edit: Edit) => {
       const at = Date.now();
-      return remove.withOptimisticUpdate((store) => showRemoved(store, edit, at))(edit);
+      return remove.withOptimisticUpdate((store) => showRemoved(store, { ...edit, tasks, at }))(edit);
     },
   };
 }
 
-function showAdded(store: OptimisticLocalStore, { taskId, blockerId }: Edit, at: number): void {
-  const blocker = store.getQuery(api.tasks.list, {})?.find(({ _id }) => _id === blockerId);
+interface Made extends Edit {
+  at: number;
+  /** The whole list when the edit was made. What it is made of holds only what changed since (`synced-tasks.ts`). */
+  tasks: FunctionReturnType<typeof api.tasks.list>;
+}
+
+function showAdded(store: OptimisticLocalStore, { blockerId, ...made }: Made): void {
+  const blocker = made.tasks.find(({ _id }) => _id === blockerId);
   const added = blocker && summaryOf(blocker);
-  show(store, taskId, at, {
+  show(store, made, {
     blockedBy: (ids) => [...ids.filter((id) => id !== blockerId), blockerId],
     blockers: (shown) => (added ? [...shown.filter(({ _id }) => _id !== blockerId), added] : shown),
   });
 }
 
-function showRemoved(store: OptimisticLocalStore, { taskId, blockerId }: Edit, at: number): void {
-  show(store, taskId, at, {
+function showRemoved(store: OptimisticLocalStore, { blockerId, ...made }: Made): void {
+  show(store, made, {
     blockedBy: (ids) => ids.filter((id) => id !== blockerId),
     blockers: (shown) => shown.filter(({ _id }) => _id !== blockerId),
   });
@@ -55,8 +64,7 @@ type Blockers = NonNullable<FunctionReturnType<typeof api.tasks.get>>["blockers"
 /** Changes the 선행 작업 of `taskId`, at `at`, in every answer that has them. `blockers` are what its own page says of them. */
 function show(
   store: OptimisticLocalStore,
-  taskId: TaskId,
-  at: number,
+  { taskId, at, tasks }: Omit<Made, "blockerId">,
   change: { blockedBy: (ids: TaskId[]) => TaskId[]; blockers: (shown: Blockers) => Blockers },
 ): void {
   const changed = <T extends Doc<"tasks">>(task: T): T =>
@@ -68,6 +76,7 @@ function show(
       store.setQuery(api.tasks.list, args, value.map(changed));
     }
   }
+  showInChanges(store, tasks, taskId, changed);
   for (const { args, value } of store.getAllQueries(api.projects.get)) {
     if (!value) {
       continue;

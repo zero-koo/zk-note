@@ -42,7 +42,9 @@ const sources = import.meta.glob("./**/*.ts", {
  * smearing across a statement boundary into an unrelated import.
  */
 function declaresRawFunctions(src: string): boolean {
-  const importRe = /import\s+(?<type>type\s+)?(?<clause>[^;]*?)\s+from\s+['"][^'"]*_generated\/server(?:\.js)?['"]/gu;
+  // trackedDb.ts hands on `internalMutation`, and is no wrapper (ADR-0059).
+  const importRe =
+    /import\s+(?<type>type\s+)?(?<clause>[^;]*?)\s+from\s+['"][^'"]*(?:_generated\/server(?:\.js)?|\/trackedDb\.ts)['"]/gu;
 
   for (const match of src.matchAll(importRe)) {
     if (match[1]) {
@@ -190,7 +192,16 @@ describe("the wrapper is structural, not a convention", () => {
       "./migrateCriteria.ts",
       "./owner.ts",
       "./reminderJobs.ts",
+      // trackedDb.ts has every mutation tell of the 태스크 it writes (ADR-0059).
+      "./trackedDb.ts",
     ]);
+  });
+
+  // A write to `tasks` past trackedDb.ts would leave the apps that keep the
+  // 태스크 showing the old one (ADR-0059).
+  it("gives no mutation a `db` that keeps a write to itself", () => {
+    const builders = /import\s+\{[^}]*\b(?:internalMutation|mutation)\b[^}]*\}\s+from\s+"\.\/_generated\/server\.js"/u;
+    expect(backendFiles.filter((path) => builders.test(sources[path])).sort()).toEqual(["./owner.ts", "./trackedDb.ts"]);
   });
 
   // Keeps the check above honest: these two files really do use the raw
@@ -382,6 +393,8 @@ describe("the wrapper is structural, not a convention", () => {
       // taskChange.ts declares no functions — it says what one change of a
       // 태스크 is and when it clashes, for the backend and the app (ADR-0026).
       "./taskChange.ts",
+      // What an app that keeps the 태스크 reads of them (ADR-0059).
+      "./taskChanges.ts",
       // Edits of a 태스크 kept on a device until answered (ADR-0026).
       "./taskEdits.ts",
       // A 태스크's timeline (issue #71).
@@ -412,6 +425,8 @@ describe("the wrapper is structural, not a convention", () => {
       // tokenHash.ts declares no functions — it makes and hashes API 토큰,
       // for the app and the MCP route.
       "./tokenHash.ts",
+      // trackedDb.ts tells of each 태스크 a mutation writes (ADR-0059).
+      "./trackedDb.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
       // webPush.ts declares no functions — it encrypts, signs and sends one push

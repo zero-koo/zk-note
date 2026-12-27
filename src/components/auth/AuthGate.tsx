@@ -69,7 +69,7 @@ export function AuthGate({ children }: AuthGateProps): ReactElement {
   // must not be shown it (ADR-0025).
   return (
     <ConnectionProvider isConfirmed={isAuthenticated}>
-      <QueryCacheProvider device={device?.results}>
+      <QueryCacheProvider device={device?.results} tasks={device?.tasks}>
         <AttachmentFilesContext value={device?.files ?? KEEPS_NOTHING}>
           <div className="flex h-full flex-col">
             <ConnectionNotice />

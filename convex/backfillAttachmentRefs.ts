@@ -14,10 +14,10 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
-import { internalMutation } from "./_generated/server.js";
 import { type AttachmentHolder, indexAttachmentRefs, orphanIfUnshown } from "./attachments.ts";
 import { type DocNode, parseDoc } from "./noteDoc.ts";
 import { readDetail } from "./tasks.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 const PAGE_SIZE = 50;
 

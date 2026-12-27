@@ -20,7 +20,7 @@
 
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel.js";
-import { internalMutation, type MutationCtx } from "./_generated/server.js";
+import type { MutationCtx } from "./_generated/server.js";
 import { criterionText } from "./criterion.ts";
 import { CRITERIA_LIMIT } from "./limits.ts";
 import { docTaskIds } from "./noteDoc.ts";
@@ -28,6 +28,7 @@ import { isClosed } from "./taskStatus.ts";
 import { readDetail } from "./tasks.ts";
 import { indexTaskText } from "./taskTexts.ts";
 import { liveChildren, trashTask } from "./taskTree.ts";
+import { internalMutation } from "./trackedDb.ts";
 
 type Criterion = NonNullable<Doc<"tasks">["criteria"]>[number];
 type Item = Criterion & { loses: string[] };
