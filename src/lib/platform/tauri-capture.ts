@@ -26,18 +26,22 @@ function parseCapture(id: string, value: string): Capture | null {
   return null;
 }
 
+async function waiting(userId: string): Promise<Capture[]> {
+  const rows = await call<[id: string, value: string][]>("captures_waiting", { userId });
+  return rows.flatMap(([id, value]) => parseCapture(id, value) ?? []).sort((a, b) => a.at - b.at);
+}
+
 export const tauriCapture: QuickCapture = {
   shortcut: () => call("capture_shortcut"),
   setShortcut: (keys) => call("capture_set_shortcut", { keys }),
   pauseShortcut: () => call("capture_pause_shortcut"),
   resumeShortcut: () => call("capture_resume_shortcut"),
 
-  async waiting(userId) {
-    const rows = await call<[id: string, value: string][]>("captures_waiting", { userId });
-    return rows.flatMap(([id, value]) => parseCapture(id, value) ?? []).sort((a, b) => a.at - b.at);
-  },
+  waiting,
+  // The app has one main window, and no tabs.
+  all: waiting,
   remove: (userId, id) => call("captures_remove", { userId, id }),
-  onSaved: (listener) => on(SAVED_EVENT, listener),
+  onChanged: (listener) => on(SAVED_EVENT, listener),
 
   async unsaved() {
     const { text, to, asTyped = [] } = (await call<Partial<UnsavedCapture> | null>("capture_unsaved")) ?? {};

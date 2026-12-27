@@ -30,3 +30,21 @@ it("gives each to one tab only, however often that asks", async () => {
   await one.keptCaptures.remove("user", "우유");
   expect(await idsIn(two)).toEqual([]);
 });
+
+it("shows all of a 사용자's to any tab, and takes away what another tab has", async () => {
+  const [one, two] = [await openTab(), await openTab()];
+  one.keepCapture("user", capture("빵", 2));
+  one.keepCapture("user", capture("우유", 1));
+  one.keepCapture("other", capture("남의 것", 0));
+  await idsIn(one);
+  const looks = vi.fn();
+  const stop = one.keptCaptures.onChanged(looks);
+  expect((await two.keptCaptures.all("user")).map(({ id }) => id)).toEqual(["우유", "빵"]);
+
+  await two.keptCaptures.remove("user", "우유");
+  // As the browser tells the other tabs.
+  globalThis.dispatchEvent(new StorageEvent("storage", { key: "zk-note.captures.user.우유", newValue: null }));
+  expect(looks).toHaveBeenCalledOnce();
+  expect(await idsIn(one)).toEqual(["빵"]);
+  stop();
+});

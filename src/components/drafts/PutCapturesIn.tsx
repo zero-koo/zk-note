@@ -28,7 +28,7 @@ export function PutCapturesIn({
   /** What the 사용자 knows them by. */
   name: string;
 }): ReactElement {
-  const { userId, outbox } = useDrafts();
+  const { userId, outbox, captureHold } = useDrafts();
   const [waiting, setWaiting] = useState<Capture[]>([]);
   // Those in the outbox by now, which may still be on disk.
   const taken = useRef(new Set<string>());
@@ -41,21 +41,26 @@ export function PutCapturesIn({
         (error: unknown) => console.error("빠른 캡처를 읽지 못했습니다:", error),
       );
     look();
-    const stop = capture.onSaved(look);
+    const stops = [capture.onChanged(look), captureHold.onRelease(look)];
     return () => {
       isOver = true;
-      stop();
+      for (const stop of stops) {
+        stop();
+      }
     };
-  }, [capture, userId]);
+  }, [capture, captureHold, userId]);
 
-  /** Marks those not taken before, which the caller then puts into the outbox at once. */
-  const take = useCallback((captures: Capture[]): Capture[] => {
-    const fresh = captures.filter(({ id }) => !taken.current.has(id));
-    for (const { id } of fresh) {
-      taken.current.add(id);
-    }
-    return fresh;
-  }, []);
+  /** Marks those not taken before and not held, which the caller then puts into the outbox at once. */
+  const take = useCallback(
+    (captures: Capture[]): Capture[] => {
+      const fresh = captureHold.isHeld() ? [] : captures.filter(({ id }) => !taken.current.has(id));
+      for (const { id } of fresh) {
+        taken.current.add(id);
+      }
+      return fresh;
+    },
+    [captureHold],
+  );
   const done = useCallback(
     async (captures: Capture[]) => {
       setWaiting((others) => others.filter(({ id }) => !taken.current.has(id)));
