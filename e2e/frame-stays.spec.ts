@@ -23,9 +23,10 @@ const makeTask = (page: Page, task: object) => ask(page, "mutation", "tasks:crea
 async function makeFamily(page: Page): Promise<{ projectId: string; parentId: string }> {
   const projectId = (await ask(page, "mutation", "projects:create", { name: "이사" })) as string;
   const parentId = await makeTask(page, { title: "짐 싸기", dueDate: DAY, projectId });
-  await Promise.all(
-    Array.from({ length: 16 }, (_, i) => makeTask(page, { title: `상자 ${i + 1}`, dueDate: DAY, projectId, parentId })),
-  );
+  // One at a time: they take the next number of one 프로젝트, and at once some are refused.
+  for (let i = 1; i <= 16; i++) {
+    await makeTask(page, { title: `상자 ${i}`, dueDate: DAY, projectId, parentId });
+  }
   return { projectId, parentId };
 }
 
