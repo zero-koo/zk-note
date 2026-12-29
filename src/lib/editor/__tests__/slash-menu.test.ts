@@ -392,12 +392,17 @@ describe("insertCheckbox", () => {
       expect(blocks(editor).slice(0, 2)).toEqual(["p:위", `tasks[${shown}]`]);
     });
 
-    it("in a bullet list's line, where a checkbox list cannot stand, right after it", () => {
-      const editor = empty("<ul><li><p>/</p></li></ul>");
+    it("on a bullet, which it turns into it", () => {
+      const editor = empty("<ul><li><p>위</p></li><li><p>/</p><p>상세</p></li></ul>");
       insertCheckbox(editor, task);
-      const item = editor.state.doc.firstChild!.firstChild!;
-      expect(item.childCount).toBe(2);
-      expect(item.lastChild!.type.name).toBe("taskList");
+      expect(blocks(editor).slice(0, 2)).toEqual(["bulletList:위", `tasks[${shown}]`]);
+      expect(editor.state.doc.child(1).firstChild!.lastChild!.textContent).toBe("상세");
+    });
+
+    it("after a line that holds something by now, which stays", () => {
+      const editor = at("<p>위</p><p>아래</p>", "위");
+      insertCheckbox(editor, task);
+      expect(blocks(editor).slice(0, 3)).toEqual(["p:위", `tasks[${shown}]`, "p:아래"]);
     });
   });
 
