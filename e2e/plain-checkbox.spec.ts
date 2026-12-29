@@ -2,9 +2,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { drafts, untilKept } from "./device-cache.ts";
+import { drafts } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable } from "./notes.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilNoteKept, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const box = (page: Page, text: string) => body(page).getByRole("checkbox", { name: `체크박스 ${text}`, exact: true });
@@ -45,7 +45,7 @@ test("슬래시 메뉴로 넣는다", async ({ page }) => {
 test("연결 없이 쓰고 체크한 것이 껐다 켜도 남고, 연결되면 올라간다", async ({ browser, page, user, network }) => {
   await page.keyboard.type("( ) 여권");
   await saved(page);
-  await untilKept(page, "notes:getBody", "여권");
+  await untilNoteKept(page, "여권");
   await network.cutBackend();
   await page.reload();
   await untilWritable(page);

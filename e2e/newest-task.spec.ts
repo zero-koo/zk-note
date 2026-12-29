@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, untilWritable, withTask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 /**
@@ -26,6 +26,7 @@ async function changedSinceSeen(
   await page.keyboard.type("[ ] 장보기");
   const taskId = (await withTask(body(page)).getAttribute("data-task-id"))!;
   await untilKept(page, "tasks:lookup", "장보기");
+  await untilNoteKept(page, taskId);
   await expect(page.getByText("저장됨", { exact: true })).toBeVisible();
   const [note, task] = [page.url(), `/tasks/${taskId}`];
   await page.goto(task);
@@ -134,6 +135,7 @@ async function seenEverywhere(page: Page) {
     await page.goto(path);
     await untilKept(page, query, text);
   }
+  await untilKept(page, "projects:list", work);
   await page.goto("/tasks");
   await expect(page.getByRole("main").getByText("장보기")).toBeVisible();
   return { home, work, taskId, childId, blockerId };

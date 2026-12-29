@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { ask, body, noteId, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { show } from "./screen.ts";
 import { signIn } from "./sign-in.ts";
@@ -59,6 +59,7 @@ test("체크박스에 친 글이 남는다", async ({ page, user, network }) => 
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
   await untilKept(page, "tasks:lookup", "장보기");
+  await untilNoteKept(page, "taskId");
 
   await network.cutBackend();
   await leaveOnceTyped(page, "우유", () => page.keyboard.type(", 우유"));
@@ -72,6 +73,7 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
   await untilKept(page, "tasks:lookup", "장보기");
+  await untilNoteKept(page, "taskId");
 
   await network.cutBackend();
   const ime = await context.newCDPSession(page);
@@ -86,6 +88,7 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
 test("새 태스크를 조회한 답이 오기 전에 끊겨도, 다시 열면 제목이 보이고 이어 쓸 수 있다", async ({ page, user, network }) => {
   await signIn(page, user);
   await openNewNote(page);
+  await untilNoteKept(page);
   network.holdAnswersOnceAsked("tasks:lookup");
   await write(page, "[ ] 장보기");
   await expect.poll(() => network.isHoldingAnswers).toBe(true);
@@ -172,13 +175,42 @@ test("새 태스크를 조회한 답이 오기 전에 이어 쓰고 떠나도 �
 test("기기가 글을 적는 중에 떠나도 마지막에 친 글이 남는다", async ({ page, user, network }) => {
   await signIn(page, user);
   await openNewNote(page);
-  await untilKept(page, "notes:getBody", noteId(page));
+  await untilNoteKept(page);
   await network.cutBackend();
   await holdNextWrite(page);
   await body(page).click();
   await leaveOnceTyped(page, "먼저 나중", () => page.keyboard.type("먼저 나중"));
   await expect(body(page)).toHaveText("먼저 나중");
 });
+
+for (const isLeftFirst of [false, true]) {
+  test(`기기가 글을 적는 중에 ${isLeftFirst ? "다른 화면으로 가서 " : ""}탭을 닫아도 마지막에 친 글이 남고, 연결되면 올라간다`, async ({
+    context,
+    page,
+    user,
+    network,
+  }) => {
+    await signIn(page, user);
+    await openNewNote(page);
+    await untilNoteKept(page);
+    const note = page.url();
+    await network.cutBackend();
+    await holdNextWrite(page);
+    await body(page).click();
+    await page.keyboard.type("먼저 나중");
+    if (isLeftFirst) {
+      await page.getByRole("link", { name: /^태스크/u }).click();
+      await body(page).waitFor({ state: "detached" });
+    }
+    await page.close();
+
+    const reopened = await context.newPage();
+    await reopened.goto(note);
+    await expect(body(reopened)).toHaveText("먼저 나중");
+    await network.restoreBackend();
+    await expect.poll(() => savedNote(reopened)).toContain("먼저 나중");
+  });
+}
 
 test("보낸 글보다 옛 글로 열려 서버의 새 글을 덮지 않는다", async ({ page, user }) => {
   await signIn(page, user);
@@ -224,7 +256,7 @@ for (const hasRoom of [true, false]) {
   }) => {
     await signIn(page, user);
     await openNewNote(page);
-    await untilKept(page, "notes:getBody", noteId(page));
+    await untilNoteKept(page);
     await network.cutBackend();
     await holdNextWrite(page);
     await write(page, "숨기 전");

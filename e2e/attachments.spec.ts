@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { attachElsewhere, card, drawnWidth, pasteFile, shown } from "./files.ts";
 import { test } from "./fixtures.ts";
-import { openNewNote, untilWritable } from "./notes.ts";
+import { openNewNote, untilNoteKept, untilWritable } from "./notes.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 
 const UNAVAILABLE = "연결되면 볼 수 있습니다";
@@ -88,6 +88,7 @@ test("본 이미지와 연 파일은 서버 없이 보이고, 열지 않은 파�
     await untilKept(page, "attachments:get", `"fileName":"${name}"`);
   }
 
+  await untilNoteKept(page, "attachmentId");
   await network.cutBackend();
   await page.reload();
   await expect(page.getByAltText("사진.png")).toBeVisible();

@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { kept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, onAnotherDevice, openNewNote, write } from "./notes.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilNoteKept, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { accountRow, chooseLogout, loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
@@ -20,7 +20,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await signIn(page, user);
     await openNewNote(page);
     await write(page, "보던 글");
-    await untilKept(page, "notes:getBody", "보던 글");
+    await untilNoteKept(page, "보던 글");
     const note = new URL(page.url()).pathname;
 
     await page.goto("/projects");

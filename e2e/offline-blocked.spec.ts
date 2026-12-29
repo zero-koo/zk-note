@@ -63,6 +63,7 @@ for (const isReopened of [false, true]) {
     await page.goto(`/projects/${moving}`);
     await untilKept(page, "projects:get", "벽 칠하기");
     await untilKept(page, "tasks:list", "벽 칠하기");
+    await untilKept(page, "projects:list", "장보기");
     await expect(mark(page)).toBeVisible();
 
     await network.cutBackend();
@@ -219,6 +220,7 @@ for (const isReopened of [false, true]) {
     await untilKept(page, "tasks:list", "벽 칠하기");
     await expect(box(page, "벽 칠하기")).toBeVisible();
     await untilKept(page, "tasks:lookup", "붓");
+    await untilKept(page, "projects:list", "장보기");
     await expect(mark(page)).toHaveCount(0);
     await page.getByRole("link", { name: "벽 칠하기 열기" }).click();
     await expect(page.getByRole("button", { name: "선행 작업 빼기: 롤러" })).toBeEnabled();

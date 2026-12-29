@@ -6,7 +6,7 @@ import { drafts, kept, untilKept } from "./device-cache.ts";
 import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { localStack } from "./local-stack.ts";
-import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { accountRow, loginButton, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ host: Host }>({
@@ -90,7 +90,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await openNewNote(page);
     await write(page, "연결된 동안 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "연결된 동안 쓴 글");
+    await untilNoteKept(page, "연결된 동안 쓴 글");
     // An edit stays on disk a moment after it is answered.
     await expect.poll(() => drafts(page)).toEqual([]);
     const url = page.url();
@@ -371,7 +371,7 @@ test.describe("새 버전이 배포되면", () => {
     await openNewNote(page);
     await write(page, "배포 전에 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "배포 전에 쓴 글");
+    await untilNoteKept(page, "배포 전에 쓴 글");
     await untilKept(page, "auth:currentUser", user.name);
     await host.deploy("v2", { changesConvex: true });
     await comeBack(page);
@@ -441,7 +441,7 @@ test.describe("새 버전이 배포되면", () => {
     await openNewNote(page);
     await write(page, "미루기 전에 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "미루기 전에 쓴 글");
+    await untilNoteKept(page, "미루기 전에 쓴 글");
     await untilKept(page, "auth:currentUser", user.name);
     const url = page.url();
     await host.deploy("v2", { changesConvex: true });

@@ -212,6 +212,7 @@ test.describe("노트 그래프", () => {
     await page.goto("/notes/graph");
     await expect(dots(page)).toHaveCount(6);
     await untilKept(page, "noteGraph:get", "이사");
+    await untilKept(page, "tree:get", "짐 싸기");
     await network.cutBackend();
     await page.reload();
     await expect(dots(page)).toHaveCount(6);

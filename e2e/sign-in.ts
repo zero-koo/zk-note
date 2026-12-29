@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import type { FunctionArgs } from "convex/server";
 import type { internal } from "../convex/_generated/api.js";
+import { untilKept } from "./device-cache.ts";
 import { localStack } from "./local-stack.ts";
 
 export interface User {
@@ -27,6 +28,8 @@ export async function signIn(page: Page, user: User): Promise<void> {
   await expect(page.getByLabel("노트 본문")).toBeVisible();
   // The 데일리 노트 it opens is made first. Cut before the answer, the app has none of its lists.
   await expect(page).toHaveURL(/\/notes\/(?!local-)/u);
+  // Without it no screen opens out of the server's reach.
+  await untilKept(page, "auth:currentUser", user.name);
 }
 
 /** `signIn` as far as the app itself, whatever screen it then opens. */

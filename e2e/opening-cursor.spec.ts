@@ -2,10 +2,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { ask, body, makeNote, noteId, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, makeNote, noteId, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 import { toNotes } from "./tabs.ts";
 
@@ -171,7 +170,7 @@ test("노트가 풀리기 전에 다른 칸을 쓰거나 창을 열면 그대로
   await signIn(page, user);
   await leaveNote(page, "보던 노트", "보던 글");
   await inTree(page, "보던 노트").click();
-  await untilKept(page, "notes:getBody", "보던 글");
+  await untilNoteKept(page, "보던 글");
 
   await network.cutBackend();
   await page.reload();
@@ -216,7 +215,7 @@ test("노트가 풀리기 전에 키보드로 고른 버튼은 포커스를 잃�
   await page.keyboard.press("Enter");
   await expect(title(page)).toHaveValue("보던 노트");
   await expect(body(page)).toBeFocused();
-  await untilKept(page, "notes:getBody", "보던 글");
+  await untilNoteKept(page, "보던 글");
 
   await network.cutBackend();
   await page.reload();
@@ -238,7 +237,7 @@ test("연결 없이 연 노트에는 풀린 뒤에 둔다", async ({ page, user,
   await signIn(page, user);
   await leaveNote(page, "보던 노트", "보던 글");
   await inTree(page, "보던 노트").click();
-  await untilKept(page, "notes:getBody", "보던 글");
+  await untilNoteKept(page, "보던 글");
 
   await network.cutBackend();
   await page.reload();

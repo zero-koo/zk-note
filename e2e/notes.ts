@@ -67,6 +67,12 @@ export async function onAnotherDevice(browser: Browser, user: User, page: Page, 
 
 export const noteId = (page: Page) => page.url().split("/").at(-1)!;
 
+/** Waits until this device keeps the open 노트, with `text` in its body: out of the server's reach it opens only with both. */
+export async function untilNoteKept(page: Page, text = ""): Promise<void> {
+  await untilKept(page, `notes:get",{"noteId":"${noteId(page)}"`, "");
+  await untilKept(page, `notes:getBody",{"noteId":"${noteId(page)}"`, text);
+}
+
 /** Calls the backend past the app, as an agent would: on the open 노트, unless other `args` are given. */
 export async function ask(
   page: Page,

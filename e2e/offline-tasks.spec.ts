@@ -10,7 +10,7 @@ import { expect } from "@playwright/test";
 import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import type { Network } from "./network.ts";
-import { ask, body, openNewNote, untilWritable, withTask } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, untilWritable, withTask } from "./notes.ts";
 import { signIn, type User } from "./sign-in.ts";
 
 const taskTitle = (page: Page) => page.getByLabel("태스크 제목");
@@ -171,7 +171,7 @@ test.describe("네트워크 없이 태스크를 고친다", () => {
     const item = withTask(body(page));
     await expect(item).toHaveCount(1);
     const id = (await item.getAttribute("data-task-id"))!;
-    await untilKept(page, "notes:getBody", id);
+    await untilNoteKept(page, id);
     await untilKept(page, "tasks:lookup", "빨래");
     const note = page.url();
     for (const [path, query] of [

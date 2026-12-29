@@ -10,7 +10,7 @@ import { untilKept } from "./device-cache.ts";
 import { picture, store } from "./files.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
-import { ask, body, noteId, onAnotherDevice, openNewNote, saveElsewhere, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, saveElsewhere, untilNoteKept, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const LONG = "여러 날 모은 회의 내용입니다. ".repeat(20).trim();
@@ -126,6 +126,7 @@ test.describe("넓은 화면", () => {
     await expect(preview(page)).toHaveText(LONG);
     await untilKept(page, "noteVersions:get", LONG);
     await untilKept(page, "noteVersions:list", "savedAt");
+    await untilNoteKept(page, "남은 글");
     await network.cutBackend();
     await page.reload();
 

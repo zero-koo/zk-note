@@ -10,7 +10,7 @@ import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
 import type { Network } from "./network.ts";
-import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilNoteKept, untilWritable, withTask, write } from "./notes.ts";
 import { accountRow, chooseLogout, loginButton, logOut, signIn, type User, unsentDialog } from "./sign-in.ts";
 
 const KEPT = "이 기기에 저장됨 — 연결되면 보냅니다";
@@ -27,6 +27,7 @@ async function begin(page: Page, text: string): Promise<void> {
   await saved(page);
   // An edit stays on disk a moment after it is answered.
   await expect.poll(async () => (await drafts(page)).filter(({ value }) => value.includes(noteId(page)))).toEqual([]);
+  await untilNoteKept(page, text);
 }
 
 // `network` first: it must be there before the browser opens the app.
@@ -171,6 +172,7 @@ test.describe("네트워크 없이 태스크가 있는 노트를 고친다", () 
       .poll(async () => JSON.stringify(await ask(page, "query", "notes:getBody")))
       .toMatch(/taskId\\+":\\*"[a-z0-9]+/u);
     await untilKept(page, "tasks:lookup", "장보기");
+    await untilNoteKept(page, (await withTask(body(page)).getAttribute("data-task-id"))!);
 
     await network.cutBackend();
     await page.reload();

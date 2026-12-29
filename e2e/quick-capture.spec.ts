@@ -4,10 +4,9 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { OPENED_EVENT } from "../src/lib/platform/tauri-capture.ts";
 import { Desktop } from "./desktop.ts";
-import { untilKept } from "./device-cache.ts";
 import { test as base } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { ask, body, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, onAnotherDevice, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 
@@ -158,7 +157,7 @@ test.describe("로그인한 앱에서", () => {
   }) => {
     await write(page, "아침 회의");
     await saved(page);
-    await untilKept(page, "notes:getBody", "아침 회의");
+    await untilNoteKept(page, "아침 회의");
     await network.cutBackend();
     await page.reload();
     await untilWritable(page);

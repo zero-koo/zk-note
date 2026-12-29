@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, untilWritable } from "./notes.ts";
+import { ask, body, untilNoteKept, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const create = async (page: Page, title: string) => (await ask(page, "mutation", "notes:create", { title })) as string;
@@ -24,6 +24,7 @@ test("노트가 200개를 넘어도 방금 만든 노트와 오래된 노트가 
   await expect(listed(page, "방금 만든 노트")).toBeVisible();
 
   await untilKept(page, "tree:get", "방금 만든 노트");
+  await untilNoteKept(page);
   await network.cutBackend();
   await page.reload();
   await expect(listed(page, "가장 오래된 노트")).toBeVisible();

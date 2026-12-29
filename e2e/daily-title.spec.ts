@@ -2,9 +2,9 @@
 
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { forgetKept, untilKept } from "./device-cache.ts";
+import { forgetKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, deleteToday, noteId, openNewNote, untilWritable } from "./notes.ts";
+import { ask, body, deleteToday, noteId, openNewNote, untilNoteKept, untilWritable } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -54,8 +54,7 @@ test("데일리 노트의 제목은 날짜와 요일로 보이고, 저장된 이
   await expect(page.getByRole("link", { name: day }).and(page.getByRole("main").getByRole("link"))).toBeVisible();
 
   await page.goto(daily);
-  await untilKept(page, "notes:get", date);
-  await untilKept(page, "notes:getBody", "taskItem");
+  await untilNoteKept(page, "taskItem");
   await network.cutBackend();
   await page.reload();
   await expect(title(page)).toHaveValue(day);
