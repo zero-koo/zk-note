@@ -244,6 +244,10 @@ function edits({ t, asMe }: Setup, { pick }: ReturnType<typeof dice>) {
     trash: on(async (taskId) => await asMe.mutation(api.tasks.trash, { taskId })),
     restore: on(async (taskId) => await asMe.mutation(api.tasks.restore, { taskId }), true),
     remove: on(async (taskId) => await asMe.mutation(api.tasks.remove, { taskId })),
+    empty: async () => {
+      const { seen } = await asMe.query(api.trash.contents, { of: "tasks" });
+      await asMe.mutation(api.trash.purge, { seen });
+    },
     makeProject: async () => {
       projectCount += 1;
       await asMe.mutation(api.projects.create, { name: `프로젝트 ${projectCount}` });

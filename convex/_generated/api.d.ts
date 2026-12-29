@@ -25,6 +25,7 @@ import type * as backfillTaskParents from "../backfillTaskParents.js";
 import type * as backfillTaskTexts from "../backfillTaskTexts.js";
 import type * as botWebhook from "../botWebhook.js";
 import type * as calendar from "../calendar.js";
+import type * as changedTasks from "../changedTasks.js";
 import type * as chatJobs from "../chatJobs.js";
 import type * as chatStatus from "../chatStatus.js";
 import type * as chatTools from "../chatTools.js";
@@ -90,6 +91,7 @@ import type * as templateDoc from "../templateDoc.js";
 import type * as timeNotices from "../timeNotices.js";
 import type * as tokenHash from "../tokenHash.js";
 import type * as trackedDb from "../trackedDb.js";
+import type * as trash from "../trash.js";
 import type * as tree from "../tree.js";
 import type * as webPush from "../webPush.js";
 
@@ -117,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   backfillTaskTexts: typeof backfillTaskTexts;
   botWebhook: typeof botWebhook;
   calendar: typeof calendar;
+  changedTasks: typeof changedTasks;
   chatJobs: typeof chatJobs;
   chatStatus: typeof chatStatus;
   chatTools: typeof chatTools;
@@ -182,6 +185,7 @@ declare const fullApi: ApiFromModules<{
   timeNotices: typeof timeNotices;
   tokenHash: typeof tokenHash;
   trackedDb: typeof trackedDb;
+  trash: typeof trash;
   tree: typeof tree;
   webPush: typeof webPush;
 }>;

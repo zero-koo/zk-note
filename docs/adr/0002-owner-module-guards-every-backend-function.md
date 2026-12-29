@@ -59,6 +59,7 @@
   > `crons.ts` 의 `dropAgentEdits`(ADR-0030)는 소유자가 확인된, 지운 노트의 id 만 받아 스케줄러에서 돈다.
   > `crons.ts` 의 `renameTag`(ADR-0038)는 소유자가 확인된, 끝나지 않은 이름 바꾸기의 id 만 받아 스케줄러에서 돈다.
   > `crons.ts` 의 `indexTaskTexts`(ADR-0014)는 소유자가 확인된, 프로젝트와 함께 휴지통에 간 태스크의 id 만 받아 스케줄러에서 돈다.
+  > `crons.ts` 의 `purgeSeen`(ADR-0060)은 소유자의 id 와 그 소유자가 휴지통에서 본 것의 id 를 받아 스케줄러에서 돌고, 지울 때마다 소유자를 다시 확인한다.
   > `chatJobs.ts`(ADR-0027, 0028)는 소유자가 확인된 대화의 id 만 받아 스케줄러에서 돈다.
   > `reminderJobs.ts`(ADR-0048)도 스케줄러와 cron 에서 돌고, 소유자가 등록한 줄의 id 만 받는다.
   > `fileRoutes.ts` 와 `fileGrants.ts`(ADR-0041)는 에이전트가 첨부를 주고받는 주소를 맡는다. 소유자는 주소에 든 비밀 값으로 찾은 허가에서 읽는다.

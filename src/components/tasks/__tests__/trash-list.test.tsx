@@ -15,6 +15,8 @@ import { TrashList } from "../TrashList.tsx";
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
+  useMutation: () => vi.fn(),
+  useConvex: () => ({}),
 }));
 
 const DAY = 24 * 60 * 60 * 1000;

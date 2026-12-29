@@ -8,15 +8,16 @@ import { useTaskTrash } from "./trash.ts";
 export function TrashList(): ReactElement {
   const { value: tasks, isFromDevice } = useQueryResult(api.tasks.trashed, {});
   const { restore } = useTaskTrash();
-  const items = tasks?.map(({ _id, title, status, purgeAt }) => ({
+  const items = tasks?.map(({ _id, title, status, deletedAt, purgeAt }) => ({
     id: _id,
     title,
+    deletedAt,
     purgeAt,
     icon: <StatusBox status={status} />,
   }));
   return (
     <TrashScreen
-      what="태스크"
+      of="tasks"
       items={items}
       restore={(taskId) => {
         const task = tasks?.find(({ _id }) => _id === taskId);

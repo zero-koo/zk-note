@@ -282,6 +282,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./botWebhook.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
+      "./changedTasks.ts",
       "./chatJobs.ts",
       // chatStatus.ts declares no functions — it says why a call to the 봇
       // failed and what the 봇 is doing, for the backend and the app.
@@ -427,6 +428,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./tokenHash.ts",
       // trackedDb.ts tells of each 태스크 a mutation writes (ADR-0059).
       "./trackedDb.ts",
+      // Deleting for good what is in the 휴지통 (ADR-0060).
+      "./trash.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
       // webPush.ts declares no functions — it encrypts, signs and sends one push

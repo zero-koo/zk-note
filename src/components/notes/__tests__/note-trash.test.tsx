@@ -12,6 +12,8 @@ import { NoteTrash } from "../NoteTrash.tsx";
 vi.mock("convex/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("convex/react")>()),
   useQuery: vi.fn(),
+  useMutation: () => vi.fn(),
+  useConvex: () => ({}),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ params, children }: { params: { noteId: string }; children: ReactNode }) => (

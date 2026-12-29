@@ -10,6 +10,8 @@
  *
  *   - A checkbox with a title and no 태스크 gets one: no id, or an id that is
  *     not one of the 소유자's 태스크. An empty checkbox is not a 태스크 yet.
+ *     One whose 태스크 was deleted for good while the 노트 was open is emptied
+ *     by the editor screen instead (ADR-0060).
  *   - Checkboxes with the same id — copies — are views of one 태스크, in one
  *     노트 as across 노트.
  *   - The blocks under a checkbox's line are the 태스크's detail, shown in
@@ -294,6 +296,22 @@ export function planTaskSync(
     }
   }
   return { steps, agreed: nextAgreed };
+}
+
+/** Whether every checkbox of the 태스크 `id` shows what this 노트 last settled it on: nothing was written on one since. */
+export function isAsSettled(items: readonly Checkbox[], id: string, last: Agreed | undefined): boolean {
+  return (
+    last !== undefined && items.every((c) => c.taskId !== id || (c.title === last.doc.title && c.detail === last.doc.detail))
+  );
+}
+
+/** Whether a checkbox has something written or ticked on it that its 태스크, if any, was not sent yet. `last` is that 태스크's. */
+export function hasUnsent(c: Checkbox, last: Agreed | undefined): boolean {
+  if (c.taskId === null) {
+    return c.title !== "" || c.detail !== "";
+  }
+  const isEdited = last && (c.title !== last.doc.title || c.detail !== last.doc.detail || c.checked !== last.doc.done);
+  return c.filled && isEdited === true;
 }
 
 export function side<K extends keyof TaskFace>(agreed: Agreed, key: K): Side<TaskFace[K]> {
