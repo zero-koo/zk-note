@@ -1,6 +1,51 @@
 /** What the browser kept of the screens it showed, and of the edits not sent yet (ADR-0026). */
 
-import { expect, type Page } from "@playwright/test";
+import process from "node:process";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
+
+/** How much later than it should the browser keeps a result the test does not wait for, to find a test that leaves too soon (docs/agents/e2e.md). */
+export const KEEP_LATE_MS = Number(process.env.E2E_KEEP_LATE_MS ?? 0);
+
+/** Must be called before the browser opens the app. */
+export const keepLate = (context: BrowserContext) =>
+  context.addInitScript((ms) => {
+    interface Late {
+      row: { owner: string; key: string; json: string };
+      db: IDBDatabase;
+    }
+    const { put, delete: remove } = IDBObjectStore.prototype;
+    const late = new Map<string, Late>();
+    const write = (id: string, { row, db }: Late) => {
+      late.delete(id);
+      put.call(db.transaction("results", "readwrite").objectStore("results"), row);
+    };
+    IDBObjectStore.prototype.put = function (...args) {
+      const { db } = this.transaction;
+      if (db.name !== "zk-note-cache") {
+        return put.apply(this, args);
+      }
+      const [row] = args;
+      const id = JSON.stringify([row.owner, row.key]);
+      const entry = { row, db };
+      late.set(id, entry);
+      setTimeout(() => late.get(id) === entry && write(id, entry), ms);
+      return this.count() as IDBRequest;
+    };
+    IDBObjectStore.prototype.delete = function (key) {
+      late.delete(JSON.stringify(key));
+      return remove.call(this, key);
+    };
+    addEventListener("keep-now", (event) => {
+      const [query, text] = (event as CustomEvent<[string, string]>).detail;
+      for (const [id, entry] of late) {
+        const { owner, key, json } = entry.row;
+        const row = `${owner} ${key} ${json}`;
+        if (row.includes(query) && row.includes(text)) {
+          write(id, entry);
+        }
+      }
+    });
+  }, KEEP_LATE_MS);
 
 const rowsOf = (page: Page, database: "zk-note-cache" | "zk-note-tasks") =>
   page.evaluate(
@@ -34,7 +79,14 @@ export const untilTasksKept = (page: Page, title = "") =>
 
 /** Results are written a moment after they are shown. */
 export const untilKept = (page: Page, query: string, text: string) =>
-  expect.poll(async () => (await kept(page)).some((row) => row.includes(query) && row.includes(text))).toBe(true);
+  expect
+    .poll(async () => {
+      if (KEEP_LATE_MS > 0) {
+        await page.evaluate((detail) => void dispatchEvent(new CustomEvent("keep-now", { detail })), [query, text]);
+      }
+      return (await kept(page)).some((row) => row.includes(query) && row.includes(text));
+    })
+    .toBe(true);
 
 /**
  * Empties that, as on a device that never opened the app. The open page keeps
