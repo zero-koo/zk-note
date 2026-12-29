@@ -53,7 +53,7 @@ import {
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
 import { asOwnStep } from "./own-step.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
-import { canPut, isTaskTitle, leaveSlashMenu, openSlashMenu, slashAllowed } from "./slash-menu.ts";
+import { isIn, isTaskTitle, leaveSlashMenu, openSlashMenu, slashAllowed } from "./slash-menu.ts";
 import { isInFrozen, isReady } from "./task-status.ts";
 
 export interface BlockMenuStorage {
@@ -122,10 +122,10 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
     return;
   }
   const slash = leaveSlashMenu(editor);
-  if (!slash) {
+  if (slash) {
+    turnLine(editor, kind, slash);
+  } else {
     turnPicked(editor, kind);
-  } else if (!turnLine(editor, kind, slash)) {
-    edit(editor, (tr) => tr.delete(slash.from, slash.to).docChanged);
   }
 }
 
@@ -150,28 +150,25 @@ function turnPicked(editor: Editor, kind: BlockKind): void {
 /**
  * Turns the line the slash menu is open on, and it alone, in a quote and a cell
  * too: the menu names the shortcuts, which then do what it would. The `slash`
- * goes in the same step of undo. Such a line is no 태스크's title, so none is
- * lost. Says whether it changed anything.
+ * goes in the same step of undo, also when the line stays what it is. Such a
+ * line is no 태스크's title, so none is lost.
  */
-function turnLine(editor: Editor, kind: BlockKind, slash: Range): boolean {
+function turnLine(editor: Editor, kind: BlockKind, slash: Range): void {
   const { state } = editor;
-  const line = rowOfLine(state.selection.$from);
+  const { $from } = state.selection;
+  const line = rowOfLine($from);
   const { kind: now, kinds } = actionsFor(state, [line]);
-  // What the block menu does to a whole quote that is turned into text.
-  const leavesQuote = kind === "blockquote" ? !canPut(state, kind) : kind === "paragraph" && now === kind;
+  const leavesQuote = isIn($from, "blockquote") && (kind === "blockquote" || (kind === "paragraph" && now === kind));
   const into = leavesQuote || now === kind ? "paragraph" : kind;
-  if (!kinds.has(into)) {
-    return false;
-  }
-  return edit(editor, (tr, makeTasks) => {
+  const isTurned = kinds.has(into) && (leavesQuote || into !== now);
+  edit(editor, (tr, makeTasks) => {
     tr.delete(slash.from, slash.to);
     const row = { pos: line.pos, node: known(tr.doc.nodeAt(line.pos), "the line") };
-    const turned = leavesQuote ? partQuote(tr, row) : row;
-    if (!turned) {
-      return false;
+    const turned = isTurned && (leavesQuote ? partQuote(tr, row) : row);
+    if (turned) {
+      makeTasks(convertKeepingPlace(tr, [turned], into));
     }
-    makeTasks(convertKeepingPlace(tr, [turned], into));
-    return true;
+    return tr.docChanged;
   });
 }
 

@@ -393,10 +393,9 @@ describe("insertCheckbox", () => {
     });
 
     it("on a bullet, which it turns into it", () => {
-      const editor = empty("<ul><li><p>위</p></li><li><p>/</p><p>상세</p></li></ul>");
+      const editor = empty("<ul><li><p>위</p></li><li><p>/</p></li></ul>");
       insertCheckbox(editor, task);
       expect(blocks(editor).slice(0, 2)).toEqual(["bulletList:위", `tasks[${shown}]`]);
-      expect(editor.state.doc.child(1).firstChild!.lastChild!.textContent).toBe("상세");
     });
 
     it("after a line that holds something by now, which stays", () => {
@@ -404,6 +403,19 @@ describe("insertCheckbox", () => {
       insertCheckbox(editor, task);
       expect(blocks(editor).slice(0, 3)).toEqual(["p:위", `tasks[${shown}]`, "p:아래"]);
     });
+  });
+
+  it("puts what is under a bullet in a new 태스크, and after a copy of one, whose own detail would replace it", () => {
+    const html = '<ul><li data-check="true"><p>/</p><p>글</p><ul><li><p>목록</p></li></ul></li></ul>';
+    const made = empty(html);
+    insertCheckbox(made, { title: "새것" });
+    expect(made.state.doc.firstChild!.textContent).toBe("새것글목록");
+    const copy = empty(html);
+    insertCheckbox(copy, { taskId: "x" });
+    expect(blocks(copy).slice(0, 3)).toEqual(["tasks[#x]", "p:글", "bulletList:목록"]);
+    expect(copy.state.doc.firstChild!.firstChild!.childCount).toBe(1);
+    copy.commands.undo();
+    expect(copy.state.doc.textContent).toBe("글목록");
   });
 
   it("leaves the 태스크 whose title is empty, and puts the checkbox under it", () => {

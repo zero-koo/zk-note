@@ -637,6 +637,12 @@ describe("a shortcut pressed with the slash menu open", () => {
       `<ul><li>${p("앞")}</li><li>${p("/")}${ul(p("아래"))}</li><li>${p("뒤")}</li></ul>`,
       { paragraph: LINE, bulletList: LINE, codeBlock: `bulletList>listItem>${LINE}` },
     ],
+    // The 태스크 is not read yet, so what is in it is not known.
+    [
+      "a bullet with a 태스크 under it",
+      `<ul><li>${p("앞")}</li><li>${p("/")}${tasks(task("빵", { id: "t2" }))}</li><li>${p("뒤")}</li></ul>`,
+      Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, `bulletList>listItem>${LINE}`])),
+    ],
     ["a line under a bullet", underItem, { paragraph: `bulletList>listItem>${LINE}` }],
     ["a quote", quote(beside(p("/"))), { paragraph: LINE, blockquote: LINE }],
     ["a heading in a quote", quote(beside("<h1>/</h1>")), { paragraph: IN_QUOTE, heading1: IN_QUOTE, blockquote: LINE }],
@@ -660,10 +666,29 @@ describe("a shortcut pressed with the slash menu open", () => {
     ["a 체크박스 in a cell", cell(boxes), { paragraph: IN_CELL, plainCheckbox: IN_CELL }],
     ["a quote in a cell", cell(quote(beside(p("/")))), { paragraph: IN_CELL, blockquote: IN_CELL }],
   ];
-  /** The types of the line that says `text` and of all it is in, from the outside in. */
+  const nameOf = ({ type, attrs }: ProseMirrorNode): string => {
+    if (type.name === "heading") {
+      return `heading${attrs.level}`;
+    }
+    return type.name === "listItem" && attrs.checked !== null ? "checkbox" : type.name;
+  };
+  /** The line that says `text` and all it is in, from the outside in. */
   const placeOf = (editor: Editor, text: string): string => {
     const $pos = editor.state.doc.resolve(endOf(editor, text));
-    return Array.from({ length: $pos.depth }, (_, depth) => $pos.node(depth + 1).type.name).join(">");
+    return Array.from({ length: $pos.depth }, (_, depth) => nameOf($pos.node(depth + 1))).join(">");
+  };
+  /** What the innermost of those are once the line is of a kind. */
+  const MADE: Record<BlockKind, string> = {
+    paragraph: LINE,
+    heading1: "heading1",
+    heading2: "heading2",
+    heading3: "heading3",
+    bulletList: `bulletList>listItem>${LINE}`,
+    orderedList: `orderedList>listItem>${LINE}`,
+    plainCheckbox: `bulletList>checkbox>${LINE}`,
+    task: `taskList>taskItem>${LINE}`,
+    blockquote: `blockquote>${LINE}`,
+    codeBlock: "codeBlock",
   };
   const choose = (editor: Editor, kind: BlockKind) => {
     const { from } = editor.state.selection;
@@ -702,7 +727,7 @@ describe("a shortcut pressed with the slash menu open", () => {
       editor.commands.insertContent("여기");
       expect(editor.state.doc.textContent).toBe(text.replace("/", "여기"));
       expect(["앞", "뒤"].map((line) => placeOf(editor, line))).toEqual(around);
-      expect(unnamed[kind] ?? placeOf(editor, "여기")).toBe(placeOf(editor, "여기"));
+      expect(placeOf(editor, "여기")).toMatch(new RegExp(unnamed[kind] ? `^${unnamed[kind]}$` : `${MADE[kind]}$`, "u"));
       editor.commands.undo();
       expect(stateOf(editor)).toEqual(after);
       editor.commands.undo();

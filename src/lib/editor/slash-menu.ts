@@ -17,6 +17,7 @@ import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
 import { convertKeepingPlace, kindsFor, rowOfLine, sharedKind, turnLines } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
+import { isReady } from "./task-status.ts";
 
 /** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
 const LINE_KINDS = [
@@ -180,7 +181,8 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
 }
 
 /** Whether `block` can go on the line the cursor is on, and would change it. */
-export function canPut({ doc, schema, selection }: EditorState, block: SlashBlock): boolean {
+export function canPut(state: EditorState, block: SlashBlock): boolean {
+  const { doc, schema, selection } = state;
   const { $from: $pos } = selection;
   if (block === "divider") {
     const index = $pos.index(-1);
@@ -189,19 +191,19 @@ export function canPut({ doc, schema, selection }: EditorState, block: SlashBloc
   if (block === "table") {
     return !isIn($pos, "table");
   }
-  if (!isTurnedInto(block)) {
+  if (block !== "task" && !isTurnedInto(block)) {
     return true;
   }
   if (block === "blockquote" && isIn($pos, "blockquote")) {
     return false;
   }
-  const line = [rowOfLine($pos)];
-  return sharedKind(doc, line) !== block && kindsFor(doc, line).has(block);
+  const line = rowOfLine($pos);
+  return sharedKind(doc, [line]) !== block && isReady(state, line.node) && kindsFor(doc, [line]).has(block);
 }
 
 const isTurnedInto = (block: SlashBlock): block is TurnedKind => TURNED_KINDS.some((kind) => kind === block);
 
-function isIn($pos: ResolvedPos, name: "blockquote" | "table"): boolean {
+export function isIn($pos: ResolvedPos, name: "blockquote" | "table"): boolean {
   for (let { depth } = $pos; depth > 0; depth--) {
     if ($pos.node(depth).type.name === name) {
       return true;
@@ -412,6 +414,10 @@ export function insertCheckbox(editor: Editor, task: { title: string } | { taskI
     const after = $from.after();
     tr.insert(after, schema.nodes.paragraph.create());
     tr.setSelection(TextSelection.create(tr.doc, after + 1));
+  }
+  if ("taskId" in task) {
+    // Out from under it first: what is under a copy gives way to the 태스크's own detail.
+    turnLines(tr, "paragraph");
   }
   const { from } = convertKeepingPlace(tr, [rowOfLine(tr.selection.$from)], "task");
   if ("taskId" in task) {
