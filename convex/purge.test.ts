@@ -166,6 +166,7 @@ describe("what goes with it", () => {
       shown(own.attachment),
       shown(shared.attachment),
     ]);
+    await t.run(async (ctx) => await ctx.db.insert("noteTags", { userId: me, noteId, tag: "여행" }));
     await asMe.mutation(api.notes.trash, { noteId });
     expect(await t.run(async (ctx) => (await ctx.db.query("noteVersions").collect()).length)).toBeGreaterThan(0);
 
@@ -282,15 +283,38 @@ describe("a 휴지통 with much in it", () => {
   it("gets through a 노트 with more 태스크 than one transaction unlinks, and keeps them", async () => {
     const world = await twoOwners();
     const { t } = world;
-    const { empty, exists, trashedNote, fillTasks, settle } = helpers(world);
+    const { empty, exists, trashedNote, fillTasks, settle, epoch } = helpers(world);
     const noteId = await trashedNote();
     await fillTasks(NOTE_TASK_LIMIT + 1, { linkedNoteId: noteId, deletedAt: undefined });
+    const before = await epoch();
     expect(await empty("notes")).toEqual({ purged: 0, left: 1 });
     await settle();
     expect(await exists(noteId)).toBe(false);
     const tasks = await t.run(async (ctx) => await ctx.db.query("tasks").collect());
     expect(tasks).toHaveLength(NOTE_TASK_LIMIT + 1);
     expect(tasks.filter(({ linkedNoteId }) => linkedNoteId !== undefined)).toEqual([]);
+    expect(await epoch()).toBe(before);
+  });
+
+  it("counts the 하위 태스크 at any depth that are told with those deleted", async () => {
+    const world = await twoOwners();
+    const { t, me } = world;
+    const { empty, inTrash, settle, epoch } = helpers(world);
+    await t.run(async (ctx) => {
+      const task = { userId: me, title: "일", status: "todo" as const, tags: [], sortOrder: 0, updatedAt: 0 };
+      for (let i = 0; i < 45; i++) {
+        const top = await ctx.db.insert("tasks", { ...task, deletedAt: i + 1 });
+        const child = await ctx.db.insert("tasks", { ...task, parentId: top });
+        for (let j = 0; j < 3; j++) {
+          await ctx.db.insert("tasks", { ...task, parentId: child });
+        }
+      }
+    });
+    const before = await epoch();
+    await empty("tasks");
+    await settle();
+    expect(await inTrash("tasks")).toEqual([]);
+    expect(await epoch()).toBe(before);
   });
 
   it("says when there is more than is asked about at once", async () => {

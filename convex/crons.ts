@@ -17,7 +17,7 @@ import { continueRename } from "./tags.ts";
 import { deleteTask } from "./tasks.ts";
 import { indexTaskText } from "./taskTexts.ts";
 import { internalMutation } from "./trackedDb.ts";
-import { purgeSeen as purgeSeenIn, seenValidator } from "./trash.ts";
+import { purgeBatch, seenValidator } from "./trash.ts";
 
 const PURGE_BATCH = 100;
 
@@ -72,7 +72,7 @@ export const purgeTrashedNotes = internalMutation({
 export const purgeSeen = internalMutation({
   args: { userId: v.id("users"), seen: v.array(seenValidator) },
   handler: async (ctx, { userId, seen }) => {
-    await purgeSeenIn(ctx, userId, seen);
+    await purgeBatch(ctx, userId, seen);
   },
 });
 

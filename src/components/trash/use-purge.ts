@@ -1,7 +1,7 @@
 /** Deleting for good what the 사용자 was shown of a 휴지통 and said yes to (ADR-0060). */
 
 import { useConvex, useMutation } from "convex/react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type EditLockProps, useConnection, useEditLock } from "~/lib/connection.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import { LIST_LIMIT } from "../../../convex/limits.ts";
@@ -12,6 +12,8 @@ export type TrashOf = "notes" | "tasks";
 
 /** What the 사용자 is asked about. */
 export type Asked =
+  /** What is there is being counted. */
+  | { what: "counting" }
   | { what: "one"; title: string; seen: Seen[] }
   /** `isCut`: there is more than can be asked about at once. */
   | { what: "all"; seen: Seen[]; isCut: boolean };
@@ -21,17 +23,24 @@ type Progress =
   | { at: "sending" }
   /** The server has some left to delete, and goes on by itself. */
   | { at: "going"; seen: Seen[] }
-  | { at: "done"; purged: number | null; kept: number }
+  | { at: "done"; purged: number; kept: number }
+  /** What the server went on with by itself is off the list. It does not say how much of it was gone or restored before. */
+  | { at: "finished" }
   | { at: "stalled" }
   | { at: "failed" };
 
-/** With nothing gone from the list for this long, the server is not going on. */
-const STALLED_MS = 30_000;
+/**
+ * With nothing gone from the list for this long, the server is not going on.
+ * Long, as the longest deleted go first, and past `LIST_LIMIT` those are not listed.
+ */
+const STALLED_MS = 120_000;
 
 export interface Purge {
-  /** The question on the screen; `null` for none, "counting" while what is there is counted. */
-  asked: Asked | "counting" | null;
+  /** The question on the screen. */
+  asked: Asked | null;
   progress: Progress;
+  /** Something is being deleted: nothing else is asked about until that is over. */
+  isBusy: boolean;
   lock: EditLockProps;
   /** Whether the server has it in the 휴지통 yet, so that it can be asked to delete it. */
   isSent: (id: string) => boolean;
@@ -49,11 +58,14 @@ export function usePurge(of: TrashOf, listed: Seen[] | undefined, isOld: boolean
   // An edit can wait for the connection. This cannot be taken back, and would be done hours after it was asked for.
   const lock = useEditLock(isOld || isOffline);
   const { trashes } = useOutbox((outbox) => outbox.unsent());
-  const [asked, setAsked] = useState<Purge["asked"]>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [progress, setProgress] = useState<Progress>({ at: "rest" });
-  const isSent = useCallback((id: string) => !trashes.has(id), [trashes]);
+  const isSent = (id: string) => !trashes.has(id);
+  /** The count the question waits for. One it no longer does says nothing when it comes. */
+  const counting = useRef<object>(null);
 
-  const ask = (next: Purge["asked"]) => {
+  const ask = (next: Asked | null) => {
+    counting.current = null;
     setProgress({ at: "rest" });
     setAsked(next);
   };
@@ -62,23 +74,32 @@ export function usePurge(of: TrashOf, listed: Seen[] | undefined, isOld: boolean
     if (listed === undefined) {
       return;
     }
-    if (listed.length < LIST_LIMIT) {
+    // One restored here and not sent yet has left the list, which had room for no more.
+    if (listed.length + trashes.size < LIST_LIMIT) {
       ask({ what: "all", seen: sent(listed), isCut: false });
       return;
     }
-    ask("counting");
+    ask({ what: "counting" });
+    const count = {};
+    counting.current = count;
     // Asked once and not subscribed to: the answer is what the 사용자 says yes to, and must not change under them.
     void convex.query(api.trash.contents, { of }).then(
-      ({ seen, isCut }) => setAsked((now) => (now === "counting" ? { what: "all", seen: sent(seen), isCut } : now)),
+      ({ seen, isCut }) => {
+        if (counting.current === count) {
+          ask({ what: "all", seen: sent(seen), isCut });
+        }
+      },
       () => {
-        setAsked((now) => (now === "counting" ? null : now));
-        setProgress({ at: "failed" });
+        if (counting.current === count) {
+          ask(null);
+          setProgress({ at: "failed" });
+        }
       },
     );
   };
 
   const confirm = () => {
-    if (asked === null || asked === "counting") {
+    if (asked === null || asked.what === "counting") {
       return;
     }
     const { seen } = asked;
@@ -98,7 +119,7 @@ export function usePurge(of: TrashOf, listed: Seen[] | undefined, isOld: boolean
       return;
     }
     if (remaining === 0) {
-      setProgress({ at: "done", purged: null, kept: 0 });
+      setProgress({ at: "finished" });
       return;
     }
     const timer = setTimeout(() => setProgress({ at: "stalled" }), STALLED_MS);
@@ -107,8 +128,12 @@ export function usePurge(of: TrashOf, listed: Seen[] | undefined, isOld: boolean
 
   return {
     ...{ asked, progress, lock, isSent, askAll, confirm },
+    isBusy: progress.at === "sending" || progress.at === "going",
     askOne: ({ id, deletedAt, title }) => ask({ what: "one", title, seen: [{ id, deletedAt }] }),
-    close: () => setAsked(null),
+    close: () => {
+      counting.current = null;
+      setAsked(null);
+    },
   };
 }
 

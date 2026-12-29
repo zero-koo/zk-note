@@ -305,6 +305,15 @@ export function isAsSettled(items: readonly Checkbox[], id: string, last: Agreed
   );
 }
 
+/** Whether a checkbox has something written or ticked on it that its 태스크, if any, was not sent yet. `last` is that 태스크's. */
+export function hasUnsent(c: Checkbox, last: Agreed | undefined): boolean {
+  if (c.taskId === null) {
+    return c.title !== "" || c.detail !== "";
+  }
+  const isEdited = last && (c.title !== last.doc.title || c.detail !== last.doc.detail || c.checked !== last.doc.done);
+  return c.filled && isEdited === true;
+}
+
 export function side<K extends keyof TaskFace>(agreed: Agreed, key: K): Side<TaskFace[K]> {
   return { server: agreed.server[key], doc: agreed.doc[key] };
 }

@@ -75,6 +75,20 @@ describe("emptying the 휴지통", () => {
     expect(dialog().textContent).toContain(`태스크 ${LIST_LIMIT + 1}개를 완전히 지웁니다.`);
   });
 
+  it("says nothing of a count that fails after it was cancelled", async () => {
+    trashed = Array.from({ length: LIST_LIMIT }, (_, i) => task(LIST_LIMIT - i));
+    let fail: (error: Error) => void = () => undefined;
+    const answer = new Promise((_, reject) => {
+      fail = reject;
+    });
+    count.mockReturnValue(answer);
+    show();
+    empty();
+    fireEvent.click(within(dialog()).getByRole("button", { name: "취소" }));
+    await act(async () => fail(new Error("no")));
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("leaves out what the server does not have in the 휴지통 yet", async () => {
     purge.mockResolvedValue({ purged: 1, left: 0 });
     drafts.outbox.trashTask({ ...task(9), deletedAt: undefined } as never, true);
@@ -92,16 +106,23 @@ describe("emptying the 휴지통", () => {
     await yes();
     expect(screen.getByRole("status").textContent).toContain("이 화면을 떠나도 끝까지 지웁니다");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "휴지통 비우기" }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "일 1 메뉴" }));
+    expect(screen.getByRole("menuitem", { name: "완전히 지우기" }).getAttribute("aria-disabled")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     list([task(7)]);
-    expect(screen.getByRole("status").textContent).toBe("완전히 지웠습니다.");
+    expect(screen.getByRole("status").textContent).toBe("다 지웠습니다. 그사이 복원한 것은 남아 있습니다.");
   });
 
   it("offers it again when the server does not go on", async () => {
     purge.mockResolvedValue({ purged: 1, left: 1 });
-    show();
+    const list = show();
     empty();
     await yes();
-    act(() => void vi.advanceTimersByTime(30_000));
+    act(() => void vi.advanceTimersByTime(100_000));
+    list([task(1)]);
+    act(() => void vi.advanceTimersByTime(100_000));
+    expect(screen.getByRole("status").textContent).toContain("지우는 중입니다");
+    act(() => void vi.advanceTimersByTime(20_000));
     expect(screen.getByRole("status").textContent).toContain("아직 다 지우지 못했습니다");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "휴지통 비우기" }).disabled).toBe(false);
   });

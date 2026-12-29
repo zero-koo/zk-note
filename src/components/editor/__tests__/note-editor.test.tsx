@@ -3223,6 +3223,32 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
       expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ title: "새 일" }));
     });
 
+    it("keeps what was being written on a 하위 태스크 shown under it, and sends that", async () => {
+      const child = { title: "우유", status: "todo" as const };
+      const under = {
+        type: "taskList",
+        content: [{ type: "taskItem", attrs: { checked: false, taskId: "child1" }, content: [{ type: "paragraph" }] }],
+      };
+      const parent = { ...BODY_TASKS.abc123!, detail: JSON.stringify([under]) };
+      serve(note(BODY), { tasks: { abc123: parent, child1: child } });
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      const editor = await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let end = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === "우유") {
+          end = pos + node.nodeSize;
+        }
+      });
+      act(() => void editor.commands.insertContentAt(end, " 두 개"));
+      serve(note(BODY), { tasks: { child1: child } });
+      view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(root.textContent).toContain("우유 두 개");
+      expect(renameTask).toHaveBeenCalledWith(expect.objectContaining({ title: "우유 두 개" }));
+    });
+
     it("keeps what was being written on its checkbox, as a new 태스크", async () => {
       serve(note(BODY));
       const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);

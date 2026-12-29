@@ -9,6 +9,7 @@
 
 import type { DataModel, Doc, Id } from "./_generated/dataModel.js";
 import { type MutationCtx, internalMutation as untrackedInternalMutation } from "./_generated/server.js";
+import { keepCounts } from "./changedTasks.ts";
 import { TASK_CHANGE_LIMIT, TASK_DEPTH_LIMIT } from "./limits.ts";
 
 type Db = MutationCtx["db"];
@@ -125,7 +126,9 @@ function trackedDb(db: Db, onlyOwner?: UserId): Db {
       await remove(...args);
     },
   };
-  return { ...db, ...telling } as Db;
+  const trackedBy = { ...db, ...telling } as Db;
+  keepCounts(trackedBy, told);
+  return trackedBy;
 }
 
 async function renewEpoch(db: Db, userId: UserId): Promise<void> {

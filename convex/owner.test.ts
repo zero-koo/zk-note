@@ -282,6 +282,7 @@ describe("the wrapper is structural, not a convention", () => {
       "./botWebhook.ts",
       // The 캘린더 월간 뷰's read (issue #51).
       "./calendar.ts",
+      "./changedTasks.ts",
       "./chatJobs.ts",
       // chatStatus.ts declares no functions — it says why a call to the 봇
       // failed and what the 봇 is doing, for the backend and the app.

@@ -12,7 +12,7 @@ import {
 } from "../ui/alert-dialog.tsx";
 import type { Asked, Purge, TrashOf } from "./use-purge.ts";
 
-const NAME = { notes: "노트", tasks: "태스크" };
+export const NAME = { notes: "노트", tasks: "태스크" };
 
 /** What goes with them, and what stays. */
 const FATE = {
@@ -40,12 +40,10 @@ export function PurgeDialog({
     <AlertDialog open={asked !== null} onOpenChange={(open) => !open && close()}>
       <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogTitle>
-          {asked !== null && asked !== "counting" && asked.what === "one"
-            ? `「${asked.title}」 ${NAME[of]}를 완전히 지울까요?`
-            : `${NAME[of]} 휴지통을 비울까요?`}
+          {asked?.what === "one" ? `「${asked.title}」 ${NAME[of]}를 완전히 지울까요?` : `${NAME[of]} 휴지통을 비울까요?`}
         </AlertDialogTitle>
         <AlertDialogDescription render={<div />}>
-          {asked === "counting" ? (
+          {asked?.what === "counting" ? (
             <Loading>
               <Bar className="w-full" />
             </Loading>
@@ -77,7 +75,7 @@ export function PurgeDialog({
           <AlertDialogClose className={BUTTON}>{isSending ? "닫기" : "취소"}</AlertDialogClose>
           <button
             type="button"
-            disabled={isSending || asked === "counting" || asked?.seen.length === 0}
+            disabled={isSending || asked === null || asked.what === "counting" || asked.seen.length === 0}
             onClick={confirm}
             {...lock}
             className={DANGER_BUTTON}
@@ -90,7 +88,7 @@ export function PurgeDialog({
   );
 }
 
-function howMany(asked: Asked, name: string): string {
+function howMany(asked: Exclude<Asked, { what: "counting" }>, name: string): string {
   if (asked.what === "one") {
     return "되돌릴 수 없습니다.";
   }

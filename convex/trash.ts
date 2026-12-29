@@ -12,7 +12,8 @@ import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
-import { NOTE_TASK_LIMIT, PURGE_LIMIT, TASK_CHANGE_LIMIT } from "./limits.ts";
+import { changedTasks } from "./changedTasks.ts";
+import { PURGE_LIMIT, TASK_CHANGE_LIMIT } from "./limits.ts";
 import { deleteNote } from "./notes.ts";
 import { type Owner, ownerMutation, ownerQuery } from "./owner.ts";
 import { deleteTask } from "./tasks.ts";
@@ -49,8 +50,8 @@ export const contents = ownerQuery({
 });
 
 /**
- * Delete for good what is still in the 휴지통 as it was `seen`, the last
- * deleted first. Answers how many are gone, and how many are `left` for the
+ * Delete for good what is still in the 휴지통 as it was `seen`, which has the
+ * last deleted first. Answers how many are gone, and how many are `left` for the
  * transactions after this one, which run with the app closed too.
  */
 export const purge = ownerMutation({
@@ -59,7 +60,7 @@ export const purge = ownerMutation({
     if (seen.length > PURGE_LIMIT) {
       throw new Error(`At most ${PURGE_LIMIT} at once`);
     }
-    return await purgeSeen(ctx, ctx.owner._id, seen);
+    return await purgeBatch(ctx, ctx.owner._id, seen);
   },
 });
 
@@ -71,25 +72,22 @@ export const purge = ownerMutation({
 const TASK_CHANGES_BEFORE_NEXT = TASK_CHANGE_LIMIT - 20;
 
 /** As much of `purge` as one transaction has room for. The rest is scheduled (`crons.purgeSeen`). */
-export async function purgeSeen(
+export async function purgeBatch(
   ctx: Pick<MutationCtx, "db" | "scheduler" | "meta">,
   userId: Owner["_id"],
   seen: Seen[],
 ): Promise<{ purged: number; left: number }> {
   const rest = [...seen];
   let purged = 0;
-  let changedTasks = 0;
   // From the end, the longest deleted: the screen lists the newest, and reads
   // that list again only once those go.
   for (let last = rest.at(-1); last !== undefined; last = rest.at(-1)) {
-    if (changedTasks >= TASK_CHANGES_BEFORE_NEXT || (await isHalfFull(ctx))) {
+    if (changedTasks(ctx.db, userId) >= TASK_CHANGES_BEFORE_NEXT || (await isHalfFull(ctx))) {
       break;
     }
     const doc = await ctx.db.get(last.id);
     if (doc?.userId === userId && doc.deletedAt === last.deletedAt) {
-      const { isGone, changed } = await deleteForGood(ctx, last.id);
-      changedTasks += changed;
-      if (!isGone) {
+      if (!(await deleteForGood(ctx, userId, last.id))) {
         break;
       }
       purged += 1;
@@ -102,17 +100,18 @@ export async function purgeSeen(
   return { purged, left: rest.length };
 }
 
-/** `changed` is how many 태스크 were written. */
+/** Whether it is gone. A 노트 with more 태스크 than may still be changed here is left for the next transaction. */
 async function deleteForGood(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
-  id: Id<"notes"> | Id<"tasks">,
-): Promise<{ isGone: boolean; changed: number }> {
+  userId: Owner["_id"],
+  id: Seen["id"],
+): Promise<boolean> {
   const taskId = ctx.db.normalizeId("tasks", id);
   if (taskId !== null) {
-    return { isGone: true, changed: 1 + (await deleteTask(ctx, taskId)) };
+    await deleteTask(ctx, taskId);
+    return true;
   }
-  const { isGone, unlinked } = await deleteNote(ctx, id as Id<"notes">, NOTE_TASK_LIMIT);
-  return { isGone, changed: unlinked };
+  return await deleteNote(ctx, id as Id<"notes">, TASK_CHANGE_LIMIT - changedTasks(ctx.db, userId));
 }
 
 /** Whether half of what a transaction may do is done. The largest 노트 fits in the other half. */

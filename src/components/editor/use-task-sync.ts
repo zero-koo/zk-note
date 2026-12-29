@@ -35,6 +35,7 @@ import {
   type Checkbox,
   checkboxes,
   type FrozenBy,
+  hasUnsent,
   isAsSettled,
   type KnownTask,
   nextRun,
@@ -311,6 +312,15 @@ export function useTaskSync(
   const isTextTheirs = (id: string, task: KnownTask, items: readonly Checkbox[]) =>
     task ? task.frozen === "deleted" : isAsSettled(items, id, agreed.current.get(id));
 
+  /** Whether something written on a checkbox under the one at `pos` is not sent yet. */
+  const hasUnsentUnder = (shownIn: Editor, pos: number) => {
+    const { doc } = shownIn.state;
+    const end = pos + checkboxAt(doc, pos).nodeSize;
+    return checkboxes(doc, detailCodec(shownIn).write).some(
+      (c) => c.pos > pos && c.pos < end && hasUnsent(c, agreed.current.get(c.taskId ?? "")),
+    );
+  };
+
   /**
    * Makes each checkbox that is to be one a 태스크, and puts its id on it.
    * Returns whether anything changed. A checkbox and its copies are one 태스크.
@@ -324,7 +334,11 @@ export function useTaskSync(
       const items = step.positions.flatMap((pos) => tr.doc.nodeAt(pos) ?? []);
       // The server has no such 태스크 any more. Left in, what was shown of it
       // would be made into a new one. What is written there after this is new.
-      if (items.some(({ attrs }) => lent.current.has(attrs.taskId))) {
+      // But not while a checkbox under it holds what was not sent: that goes only with the checkbox it is on.
+      if (
+        items.some(({ attrs }) => lent.current.has(attrs.taskId)) &&
+        !step.positions.some((pos) => hasUnsentUnder(shownIn, pos))
+      ) {
         for (const pos of [...step.positions].reverse()) {
           const { nodeSize: size, attrs } = checkboxAt(tr.doc, pos);
           tr.replaceWith(pos + 1, pos + size - 1, shownIn.schema.nodes.paragraph.create());

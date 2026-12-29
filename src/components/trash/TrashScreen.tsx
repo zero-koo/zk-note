@@ -13,7 +13,7 @@ import { Loading, RowsShape } from "../layout/loading.tsx";
 import { BUTTON, FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu.tsx";
 import { daysLeft } from "./days-left.ts";
-import { PurgeDialog } from "./PurgeDialog.tsx";
+import { NAME, PurgeDialog } from "./PurgeDialog.tsx";
 import { type Purge, type TrashOf, usePurge } from "./use-purge.ts";
 
 interface Trashed<Id extends Seen["id"]> {
@@ -61,7 +61,7 @@ export function TrashScreen<Id extends Seen["id"]>({
           {hasItems ? (
             <button
               type="button"
-              disabled={purge.progress.at === "sending" || purge.progress.at === "going"}
+              disabled={purge.isBusy}
               onClick={(e) => {
                 opener.current = e.currentTarget;
                 purge.askAll();
@@ -74,7 +74,7 @@ export function TrashScreen<Id extends Seen["id"]>({
           ) : null}
         </div>
         <p className="mt-[6px] text-[13px] text-muted">
-          지운 {of === "notes" ? "노트" : "태스크"}는 30일 동안 여기 있다가 완전히 지워집니다.
+          지운 {NAME[of]}는 30일 동안 여기 있다가 완전히 지워집니다.
           {hasItems && purge.lock["data-locked"] === "offline"
             ? " 바로 완전히 지우는 것은 서버와 연결되면 할 수 있습니다."
             : null}
@@ -158,7 +158,7 @@ function TrashRow<Id extends Seen["id"]>({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
-            disabled={!purge.isSent(id)}
+            disabled={purge.isBusy || !purge.isSent(id)}
             onClick={() => onAsk(trigger.current)}
             {...purge.lock}
             className="text-danger"
@@ -180,6 +180,8 @@ function progressText(progress: Purge["progress"]): string | null {
       return "지우는 중입니다.";
     case "going":
       return "지우는 중입니다. 이 화면을 떠나도 끝까지 지웁니다.";
+    case "finished":
+      return "다 지웠습니다. 그사이 복원한 것은 남아 있습니다.";
     case "stalled":
       return "아직 다 지우지 못했습니다. 남은 것이 있으면 다시 비우세요.";
     case "failed":
@@ -189,7 +191,7 @@ function progressText(progress: Purge["progress"]): string | null {
       if (purged === 0) {
         return "그사이 복원했거나 이미 지워져, 지운 것이 없습니다.";
       }
-      const gone = purged === null ? "완전히 지웠습니다." : `${purged}개를 완전히 지웠습니다.`;
+      const gone = `${purged}개를 완전히 지웠습니다.`;
       return kept > 0 ? `${gone} ${kept}개는 그사이 바뀌어 지우지 않았습니다.` : gone;
     }
   }

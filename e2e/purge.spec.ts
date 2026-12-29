@@ -69,6 +69,7 @@ test("노트 하나를 완전히 지우고, 나머지를 비운다. 그 태스�
   await expect(emptyButton(page)).toHaveCount(0);
   expect(await titlesOf(page)).toEqual(["장보기"]);
   await page.goto(`/notes/${note}`);
+  await expect(page.getByText("이 노트를 열 수 없습니다.", { exact: false })).toBeVisible();
   await expect(body(page)).toHaveCount(0);
 });
 

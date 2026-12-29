@@ -759,25 +759,20 @@ export const remove = ownerMutation({
  * are (ADR-0017), and so are other 태스크's `blockedBy` and `duplicateOf`:
  * readers skip an id that is gone. The 첨부 its detail showed are
  * forgotten (ADR-0019).
- *
- * @returns how many 하위 태스크 it had.
  */
-export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks">): Promise<number> {
+export async function deleteTask(ctx: Pick<MutationCtx, "db">, taskId: Id<"tasks">): Promise<void> {
   for await (const ref of ctx.db.query("noteTaskRefs").withIndex("by_task", (q) => q.eq("taskId", taskId))) {
     await ctx.db.delete(ref._id);
   }
   for await (const event of ctx.db.query("taskEvents").withIndex("by_task", (q) => q.eq("taskId", taskId))) {
     await ctx.db.delete(event._id);
   }
-  let children = 0;
   for await (const child of ctx.db.query("tasks").withIndex("by_parent", (q) => q.eq("parentId", taskId))) {
     await ctx.db.patch(child._id, { parentId: undefined });
-    children += 1;
   }
   await dropAttachmentRefs(ctx, taskId);
   await dropTaskText(ctx, taskId);
   await ctx.db.delete(taskId);
-  return children;
 }
 
 export const trash = ownerMutation({
