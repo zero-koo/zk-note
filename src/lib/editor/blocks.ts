@@ -11,7 +11,14 @@
  * Nothing here knows of 태스크 beyond their checkboxes (block-menu.ts).
  */
 
-import { type Attrs, Fragment, type NodeType, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
+import {
+  type Attrs,
+  Fragment,
+  type NodeType,
+  type Node as ProseMirrorNode,
+  type ResolvedPos,
+  type Schema,
+} from "@tiptap/pm/model";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { canJoin } from "@tiptap/pm/transform";
 import { known } from "../known.ts";
@@ -79,6 +86,14 @@ export function rowsBetween(doc: ProseMirrorNode, from: number, to: number): Row
     }
     rows = rowsIn(node, pos);
   }
+}
+
+/** The row whose own line `$pos` is in, in a quote and a table's cell too. */
+export function rowOfLine($pos: ResolvedPos): Row {
+  const holder = $pos.node(-1);
+  return isItem(holder) && $pos.index(-1) === 0
+    ? { pos: $pos.before(-1), node: holder }
+    : { pos: $pos.before(), node: $pos.parent };
 }
 
 /** The item that a row is under, or null for one of the body's own. */
@@ -312,6 +327,24 @@ function withoutTasks(node: ProseMirrorNode): ProseMirrorNode[] {
   }
   const kept = node.children.flatMap(withoutTasks);
   return kept.length === 0 ? [] : [node.copy(Fragment.from(kept))];
+}
+
+/** Where the text of a block's first line begins. */
+export function lineStart(doc: ProseMirrorNode, pos: number): number {
+  let at = pos;
+  for (let node = doc.nodeAt(at); node && !node.isTextblock && !node.isLeaf; node = doc.nodeAt(at)) {
+    at += 1;
+  }
+  return at + 1;
+}
+
+/** Puts the cursor in the first line of the block at `pos`: `offset` into it, or at its end when that is not in it. */
+export function putCursor(tr: Transaction, pos: number, offset = -1): void {
+  const start = lineStart(tr.doc, pos);
+  const line = tr.doc.nodeAt(start - 1);
+  const size = line?.isTextblock ? line.content.size : 0;
+  const at = Math.min(start + (offset >= 0 && offset <= size ? offset : size), tr.doc.content.size);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(at), -1));
 }
 
 // ─── Kinds ───────────────────────────────────────────────────────────────

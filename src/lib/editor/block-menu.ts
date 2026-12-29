@@ -38,7 +38,9 @@ import {
   isTrailingLine,
   kindsFor,
   lastOf,
+  lineStart,
   moveRows,
+  putCursor,
   type Row,
   rangeOf,
   rowsBetween,
@@ -541,22 +543,4 @@ function makeTasksIn(tr: Transaction, { from, to }: BlockRange, make: BlockMenuS
     tr.setNodeMarkup(pos, undefined, { ...node.attrs, taskId: task._id, filled: true, waits: false });
     tr.step(new TrashStep(task, false));
   });
-}
-
-/** Where the text of a block's first line begins. */
-function lineStart(doc: ProseMirrorNode, pos: number): number {
-  let at = pos;
-  for (let node = doc.nodeAt(at); node && !node.isTextblock && !node.isLeaf; node = doc.nodeAt(at)) {
-    at += 1;
-  }
-  return at + 1;
-}
-
-/** Puts the cursor in the first line of the block at `pos`: `offset` into it, or at its end when that is not in it. */
-function putCursor(tr: Transaction, pos: number, offset = -1): void {
-  const start = lineStart(tr.doc, pos);
-  const line = tr.doc.nodeAt(start - 1);
-  const size = line?.isTextblock ? line.content.size : 0;
-  const at = Math.min(start + (offset >= 0 && offset <= size ? offset : size), tr.doc.content.size);
-  tr.setSelection(TextSelection.near(tr.doc.resolve(at), -1));
 }
