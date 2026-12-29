@@ -6,7 +6,7 @@ import { drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
 import type { Network } from "./network.ts";
-import { ask, body, makeNote, noteId, openNewNote, write } from "./notes.ts";
+import { ask, body, makeNote, noteId, openNewNote, untilNoteKept, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 import { toNotes } from "./tabs.ts";
 
@@ -169,7 +169,7 @@ test.describe("넓은 화면", () => {
     await expect(picker(page)).toHaveText("프로젝트 없음");
     await untilKept(page, "tree:get", "계획");
     await untilKept(page, "projects:list", "앱");
-    await untilKept(page, "notes:get", "계획");
+    await untilNoteKept(page);
 
     await cut(page, network);
     await choose(page, "앱");

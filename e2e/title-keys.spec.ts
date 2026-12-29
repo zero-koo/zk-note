@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { allSent, forgetKept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { body, openNewNote, untilWritable, withTask, write } from "./notes.ts";
+import { body, openNewNote, untilNoteKept, untilWritable, withTask, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const title = (page: Page) => page.getByLabel("노트 제목");
@@ -80,7 +80,7 @@ test("연결 없이 켜진 노트에서도 오가고, 아직 잠겨 있을 때 �
   await page.keyboard.press("Enter");
   await page.keyboard.type("보던 글");
   await untilKept(page, "notes:get", "보던 노트");
-  await untilKept(page, "notes:getBody", "보던 글");
+  await untilNoteKept(page, "보던 글");
 
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
@@ -108,7 +108,7 @@ test.describe("답이 오기 전이라 아직 잠긴 노트", () => {
     await title(page).fill("보던 노트");
     await write(page, "보던 글");
     await untilKept(page, "notes:get", "보던 노트");
-    await untilKept(page, "notes:getBody", "보던 글");
+    await untilNoteKept(page, "보던 글");
     network.holdAnswersOnceAsked("notes:getBody");
     await page.reload();
     await expect(body(page)).toHaveText("보던 글");

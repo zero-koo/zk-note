@@ -6,7 +6,7 @@ import { localDate } from "../src/lib/local-date.ts";
 import { AndroidApp, type AppCapture } from "./android-app.ts";
 import { allSent } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, openNewNote, untilWritable } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, untilWritable } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { chooseLogout, comeBackSignedIn, loginButton, logOut, signIn, type User } from "./sign-in.ts";
 
@@ -72,6 +72,7 @@ test("끊긴 채 받은 글은 이 기기에 남고, 이어지면 서버에 한 
   const app = await AndroidApp.of(context);
   await signIn(page, user);
   await untilWritable(page);
+  await untilNoteKept(page);
   await network.cutBackend();
   await app.save(page, written("끊긴 때"));
   await expect(lines(page)).toHaveText(["끊긴 때", ""]);

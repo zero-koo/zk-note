@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { ANDROID, pressBack, watchBack } from "./android.ts";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
+import { ask, body, openNewNote, saveElsewhere, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { loginButton, logOut, signIn } from "./sign-in.ts";
 import { accountButton, accountMenu, tabs, toNotes } from "./tabs.ts";
 
@@ -217,7 +217,7 @@ test("연결 없이 열어도 하단 메뉴와 계정 메뉴로 다닌다", asyn
   await openNewNote(page);
   await page.getByLabel("노트 제목").fill("장보기");
   await write(page, "우유");
-  await untilKept(page, "notes:getBody", "우유");
+  await untilNoteKept(page, "우유");
   await toNotes(page);
   await untilKept(page, "tree:get", "장보기");
 

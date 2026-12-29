@@ -6,7 +6,7 @@ import { drafts, kept, untilKept } from "./device-cache.ts";
 import { test as base } from "./fixtures.ts";
 import { Host, untilInstalled } from "./host.ts";
 import { localStack } from "./local-stack.ts";
-import { ask, body, noteId, onAnotherDevice, openNewNote, untilWritable, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { accountRow, loginButton, signIn } from "./sign-in.ts";
 
 const test = base.extend<{ host: Host }>({
@@ -90,7 +90,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     await openNewNote(page);
     await write(page, "연결된 동안 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "연결된 동안 쓴 글");
+    await untilNoteKept(page, "연결된 동안 쓴 글");
     // An edit stays on disk a moment after it is answered.
     await expect.poll(() => drafts(page)).toEqual([]);
     const url = page.url();
@@ -136,8 +136,7 @@ test.describe("네트워크가 전혀 없을 때", () => {
     expect(await ask(reopened, "query", "tasks:get", { taskId })).toMatchObject({ task: { title: "비행기에서 고친 제목" } });
   });
 
-  test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, user, network }) => {
-    await untilKept(page, "auth:currentUser", user.name);
+  test("열어 보지 않은 화면과 글꼴도 있다", async ({ context, page, network }) => {
     await page.close();
     await network.goOffline();
     const reopened = await context.newPage();
@@ -371,8 +370,7 @@ test.describe("새 버전이 배포되면", () => {
     await openNewNote(page);
     await write(page, "배포 전에 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "배포 전에 쓴 글");
-    await untilKept(page, "auth:currentUser", user.name);
+    await untilNoteKept(page, "배포 전에 쓴 글");
     await host.deploy("v2", { changesConvex: true });
     await comeBack(page);
     await untilWaiting(page, host);
@@ -441,8 +439,7 @@ test.describe("새 버전이 배포되면", () => {
     await openNewNote(page);
     await write(page, "미루기 전에 쓴 글");
     await saved(page);
-    await untilKept(page, "notes:getBody", "미루기 전에 쓴 글");
-    await untilKept(page, "auth:currentUser", user.name);
+    await untilNoteKept(page, "미루기 전에 쓴 글");
     const url = page.url();
     await host.deploy("v2", { changesConvex: true });
     await comeBack(page);
@@ -464,7 +461,6 @@ test.describe("새 버전이 배포되면", () => {
   test("되돌린 배포를 받다가 실패해도 하던 버전이 네트워크 없이 열린다", async ({ host, network, page, user }) => {
     await signIn(page, user);
     await untilInstalled(page);
-    await untilKept(page, "auth:currentUser", user.name);
     await host.deploy("v2");
     await comeBack(page);
     await expect(prompt(page)).toBeVisible();
@@ -504,7 +500,6 @@ test.describe("새 버전이 배포되면", () => {
   test("파일이 빠진 배포는 받지 않고, 하던 버전이 네트워크 없이도 열린다", async ({ host, network, page, user }) => {
     await signIn(page, user);
     await untilInstalled(page);
-    await untilKept(page, "auth:currentUser", user.name);
     await host.deploy("v2");
     host.lose(/^ProjectMenu/u);
     await comeBack(page);

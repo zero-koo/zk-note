@@ -5,7 +5,7 @@ import { expect } from "@playwright/test";
 import { forgetKept, untilKept } from "./device-cache.ts";
 import { store } from "./files.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, openNewNote, saveElsewhere } from "./notes.ts";
+import { ask, body, openNewNote, saveElsewhere, untilNoteKept } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
@@ -56,7 +56,7 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
 
     // Shown from this device first. The server's has changed meanwhile, down to its last line.
     await saveElsewhere(page, noteId, docOf(paragraph("다음"), ...ending, EMPTY));
-    await untilKept(page, "notes:getBody", "다음");
+    await untilNoteKept(page, "다음");
     await page.goto("/projects");
     await saveElsewhere(page, noteId, docOf(paragraph("나중"), ...ending));
     network.holdAnswersOnceAsked("notes:getBody");
@@ -66,7 +66,8 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
     await expect.poll(() => network.isHoldingAnswers).toBe(true);
     network.releaseAnswers();
     await cursorIn("나중");
-    await untilKept(page, "notes:getBody", "나중");
+    await untilNoteKept(page, "나중");
+    await untilKept(page, "auth:currentUser", user.name);
 
     // Opened with no server, which then comes back with another body.
     await network.cutBackend();

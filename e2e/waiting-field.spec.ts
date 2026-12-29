@@ -24,8 +24,9 @@ const opacityAt = (field: Locator, times: number[]) =>
 
 /** Opens `path` in a tab whose session the server never comes to accept. The app does not notice until its clock moves. */
 async function openSlowly(page: Page, path: string): Promise<Page> {
-  // Without it the app does not open until the server says who this is.
-  await untilKept(page, "auth:currentUser", "앨리스");
+  // The list stays a placeholder without these.
+  await untilKept(page, 'tasks:list",{}', "");
+  await untilKept(page, "projects:list", "");
   const tab = await page.context().newPage();
   await tab.routeWebSocket(/\/api\/[^/]+\/sync$/u, () => {
     // Taken, and never answered.

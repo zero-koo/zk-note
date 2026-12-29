@@ -96,6 +96,8 @@ test("탭을 닫아도 고치던 제목이 남는다", async ({ context, page, n
 test("목록에서 고치던 제목이 새로 고쳐도 남는다", async ({ page, network }) => {
   await begin(page);
   await page.goto("/tasks");
+  await untilKept(page, 'tasks:list",{}', "장보기");
+  await untilKept(page, "projects:list", "");
   await page.getByRole("button", { name: "장보기", exact: true }).click();
   await network.cutBackend();
   await typeAtEnd(taskTitle(page), " 목록");

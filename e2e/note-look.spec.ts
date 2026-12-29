@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, noteId, openNewNote, saveElsewhere, withTask } from "./notes.ts";
+import { ask, body, noteId, openNewNote, saveElsewhere, untilNoteKept, withTask } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const saveState = (page: Page) => page.getByRole("banner").getByRole("status");
@@ -67,13 +67,7 @@ test("제목 아래 줄은 연결 없이 켜도 보인다", async ({ page, user,
   const count = page.getByText("태스크 0/1 완료");
   await expect(count).toBeVisible();
   await untilKept(page, "tasks:forNote", "장보기");
-  await untilKept(
-    page,
-    "notes:getBody",
-    await withTask(body(page))
-      .getAttribute("data-task-id")
-      .then((id) => id!),
-  );
+  await untilNoteKept(page, (await withTask(body(page)).getAttribute("data-task-id"))!);
   await network.cutBackend();
   await page.reload();
   await expect(count).toBeVisible();

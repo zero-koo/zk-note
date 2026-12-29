@@ -7,7 +7,7 @@ import { attachElsewhere, pasteFile, picture, untilUploaded } from "./files.ts";
 import { test } from "./fixtures.ts";
 import { shifts, untilLoaded, untilSeen, untilWaitShows, watchLoading } from "./layout-shift.ts";
 import { Network } from "./network.ts";
-import { ask, body, openNewNote, write } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, write } from "./notes.ts";
 import { signIn, type User } from "./sign-in.ts";
 
 const PHOTO = { name: "사진.png", type: "image/png" };
@@ -150,7 +150,7 @@ test("돌아간 사진은 돌린 크기로, 크기가 없는 SVG 는 브라우�
 test("오프라인에서 넣은 이미지도 껐다 켤 때 밀지 않고, 연결되면 크기까지 올라간다", async ({ page, network }) => {
   await write(page, "위");
   await saved(page);
-  await untilKept(page, "notes:getBody", "위");
+  await untilNoteKept(page, "위");
   await network.cutBackend();
   await expect(page.getByText("서버와 연결이 끊겼습니다.")).toBeVisible();
   await pasteFile(page, { ...PHOTO, body: await picture(page, { width: 500, height: 400 }) });
@@ -181,6 +181,8 @@ test("연결 없이 못 받은 이미지는 자리를 지키고 있다가 연결
   await expect.poll(() => sizes(page)).toEqual([{ width: 500, height: 400 }]);
   await writeBelow(page);
   await saved(page);
+  await untilNoteKept(page, BELOW);
+  await untilKept(page, "attachments:get", PHOTO.name);
   await drawn(page);
   // As if it had been dropped to make room.
   await page.evaluate(

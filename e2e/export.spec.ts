@@ -5,7 +5,7 @@ import type { Download, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilWritable, write } from "./notes.ts";
+import { ask, body, makeNote, noteId, openNewNote, saveElsewhere, untilNoteKept, untilWritable, write } from "./notes.ts";
 import { signIn } from "./sign-in.ts";
 
 const OFFLINE = "연결이 없어 이 노트를 내보내지 못했습니다";
@@ -39,7 +39,7 @@ async function openWithTask(page: Page): Promise<void> {
   });
   await expect(body(page)).toContainText("짐 싸기");
   await untilKept(page, "tasks:lookup", "짐 싸기");
-  await untilKept(page, "notes:getBody", "이사 준비");
+  await untilNoteKept(page, "이사 준비");
 }
 
 test.describe("연결이 없을 때 내보내기", () => {
