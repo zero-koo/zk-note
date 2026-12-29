@@ -84,7 +84,9 @@ test("서버에 닿지 않아도 달을 펼치고, 전에 펼친 달은 태스�
   await fold(page, "11월").click();
   const day = days(page).filter({ hasText: "11월 30일" });
   await expect(day).toHaveAccessibleName(/태스크 1개 중 0개 완료/u);
-  await untilKept(page, "dailyNotes:list", "2025-12-31");
+  // Made after all the others: a list with it has them too.
+  await ask(page, "mutation", "dailyNotes:open", { date: "2025-10-31" });
+  await untilKept(page, "dailyNotes:list", "2025-10-31");
   // The list of all the 태스크 has it too, and is kept on its own.
   await untilKept(page, 'tasks:list",{"linkedDate":"2026-11-30"}', "짐 싸기");
 
