@@ -77,7 +77,19 @@ test("상세의 슬래시 메뉴로 표를 넣는다", async ({ page }) => {
   await expect(detail).toHaveAttribute("contenteditable", "true");
   await detail.click();
   await page.keyboard.type("/");
-  await expect(page.getByRole("option")).toHaveText([/^체크박스/u, /^코드블록/u, /^표/u, /^이모지/u]);
+  await expect(page.getByRole("option")).toHaveText([
+    /^체크박스/u,
+    /^제목 1/u,
+    /^제목 2/u,
+    /^제목 3/u,
+    /^글머리 목록/u,
+    /^번호 목록/u,
+    /^인용/u,
+    /^코드블록/u,
+    /^표/u,
+    /^구분선/u,
+    /^이모지/u,
+  ]);
   await page.keyboard.type("표");
   await page.keyboard.press("Enter");
   await expect(detail.getByRole("table")).toBeVisible();

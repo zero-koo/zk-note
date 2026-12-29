@@ -9,17 +9,42 @@
  */
 
 import { type Editor, Extension, type Range } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import type { ResolvedPos } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
 import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
-import { joinLists } from "./blocks.ts";
-import { KIND_NAME } from "./kinds.ts";
+import { convertRows, joinLists, putCursor, rowOfLine, sharedKind } from "./blocks.ts";
+import { type BlockKind, KIND_NAME } from "./kinds.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
 
+/** The kinds the line is turned into as the block menu does (`convertRows`). */
+const LINE_KINDS = [
+  "heading1",
+  "heading2",
+  "heading3",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+] as const satisfies readonly BlockKind[];
+type LineKind = (typeof LINE_KINDS)[number];
+
 export type SlashBlock =
-  "task" | "plainCheckbox" | "dailyLink" | "noteLink" | "newNote" | "codeBlock" | "table" | "attachment" | "emoji";
+  | "task"
+  | "plainCheckbox"
+  | "dailyLink"
+  | "noteLink"
+  | "newNote"
+  | "codeBlock"
+  | "table"
+  | "attachment"
+  | "emoji"
+  | "divider"
+  | LineKind;
+
+/** Those that hold text alone, and can go in anything that is written. */
+export const TEXT_BLOCKS: readonly SlashBlock[] = [...LINE_KINDS, "codeBlock", "table", "divider"];
 
 export interface SlashItem {
   block: SlashBlock;
@@ -32,7 +57,19 @@ export interface SlashItem {
   aliases: readonly string[];
 }
 
-/** In the order DESIGN.md lists them. 수식 waits for its block. */
+const LINE_KIND_ALIASES: Record<LineKind, readonly string[]> = {
+  heading1: ["h1", "heading 1"],
+  heading2: ["h2", "heading 2"],
+  heading3: ["h3", "heading 3"],
+  bulletList: ["글머리 기호 목록", "불릿", "리스트", "bullet", "list", "ul"],
+  orderedList: ["번호 매기기 목록", "숫자", "리스트", "number", "ordered", "list", "ol"],
+  blockquote: ["quote", "blockquote"],
+};
+
+/**
+ * In the order a search finds them. A new one goes at the end, so that Enter
+ * still takes what it took. LISTED has the order they are shown in.
+ */
 export const SLASH_ITEMS: readonly SlashItem[] = [
   { block: "task", name: KIND_NAME.task, hint: TYPED.task, shortcut: "task", aliases: ["할 일", "todo", "task"] },
   {
@@ -65,21 +102,56 @@ export const SLASH_ITEMS: readonly SlashItem[] = [
     hint: OPENS.emojiList.typed,
     aliases: ["이모티콘", "스마일", "emoji", "smile"],
   },
+  ...LINE_KINDS.map((kind) => ({
+    block: kind,
+    name: KIND_NAME[kind],
+    hint: TYPED[kind],
+    shortcut: kind,
+    aliases: LINE_KIND_ALIASES[kind],
+  })),
+  { block: "divider", name: "구분선", hint: "---", aliases: ["가로줄", "divider", "line", "hr"] },
 ];
+
+/** Listed first before anything is searched for, in DESIGN.md's order. 수식 waits for its block. */
+const BASIC_BLOCKS: readonly SlashBlock[] = ["task", "plainCheckbox", ...TEXT_BLOCKS];
+const isBasic = ({ block }: SlashItem) => BASIC_BLOCKS.includes(block);
+const LISTED: readonly SlashItem[] = [
+  ...BASIC_BLOCKS.flatMap((block) => SLASH_ITEMS.filter((item) => item.block === block)),
+  ...SLASH_ITEMS.filter((item) => !isBasic(item)),
+];
+
+/** The open menu's items under their headings, in one list once searched. */
+export function slashSections({ items, range }: SlashSession): { name: string; items: SlashItem[] }[] {
+  if (range.to - range.from > "/".length) {
+    return [{ name: "블록 삽입", items }];
+  }
+  return [
+    { name: "기본 블록", items: items.filter(isBasic) },
+    { name: "삽입", items: items.filter((item) => !isBasic(item)) },
+  ];
+}
 
 /**
  * The items `query` (what follows the `/`) finds: by part of a name or an
  * alias, also while its last syllable is still being composed, or by the
- * initial consonants a name starts with ("ㅌㅅ" for 태스크).
+ * initial consonants a name starts with ("ㅌㅅ" for 태스크). A space ends the
+ * search, but for one a name has there: "제목 " may go on to be 제목 1.
  */
 export function matchSlashItems(query: string): SlashItem[] {
-  const q = normalize(query);
-  if (q === "") {
-    return [...SLASH_ITEMS];
+  if (query === "") {
+    return [...LISTED];
   }
+  if (query.startsWith(" ")) {
+    return [];
+  }
+  const q = normalize(query);
+  const endsInSpace = query.endsWith(" ");
   const typed = keystrokes(q);
   return SLASH_ITEMS.filter((item) =>
     [item.name, ...item.aliases].some((word) => {
+      if (endsInSpace && !word.toLowerCase().includes(query.toLowerCase())) {
+        return false;
+      }
       const w = normalize(word);
       return keystrokes(w).includes(typed) || initials(w).startsWith(q);
     }),
@@ -103,6 +175,33 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
     return false;
   }
   return !isTaskTitle($from);
+}
+
+/** Whether `block` can go on the line the cursor is on. One of LINE_KINDS that the line is already would change nothing. */
+export function canPut({ doc, schema, selection }: EditorState, block: SlashBlock): boolean {
+  const { $from: $pos } = selection;
+  if (block === "divider") {
+    const index = $pos.index(-1);
+    return $pos.node(-1).canReplaceWith(index, index + 1, schema.nodes.horizontalRule);
+  }
+  if (!isLineKind(block)) {
+    return true;
+  }
+  if (block === "blockquote" && isInQuote($pos)) {
+    return false;
+  }
+  return sharedKind(doc, [rowOfLine($pos)]) !== block;
+}
+
+const isLineKind = (block: SlashBlock): block is LineKind => LINE_KINDS.some((kind) => kind === block);
+
+function isInQuote($pos: ResolvedPos): boolean {
+  for (let { depth } = $pos; depth > 0; depth--) {
+    if ($pos.node(depth).type.name === "blockquote") {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether `$pos` is in a checkbox's own line, which is the 태스크's title. */
@@ -143,7 +242,7 @@ export function closeSlashMenu({ view }: Editor): void {
 }
 
 /** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
-function openedMenu(editor: Editor, items: SlashItem[], list: SlashList): Plugin<number | null> {
+function openedMenu(editor: Editor, itemsAt: (state: EditorState) => SlashItem[], list: SlashList): Plugin<number | null> {
   return new Plugin<number | null>({
     key: OPENED_KEY,
     state: {
@@ -179,7 +278,7 @@ function openedMenu(editor: Editor, items: SlashItem[], list: SlashList): Plugin
           list.onExit();
           return;
         }
-        const session = { editor, items, range: { from: at, to: at } };
+        const session = { editor, items: itemsAt(view.state), range: { from: at, to: at } };
         if (before === null) {
           list.onStart(session);
         } else {
@@ -209,17 +308,24 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
     if (!render) {
       return [];
     }
-    const isOffered = ({ block }: SlashItem) => blocks?.includes(block) ?? true;
+    const offered = (state: EditorState, query: string) =>
+      matchSlashItems(query).filter(({ block }) => (blocks?.includes(block) ?? true) && canPut(state, block));
     return [
       // Before the other, so that a "/" typed over it closes this one first.
-      openedMenu(this.editor, SLASH_ITEMS.filter(isOffered), render()),
+      openedMenu(this.editor, (state) => offered(state, ""), render()),
       Suggestion<SlashItem>({
         editor: this.editor,
         pluginKey: SLASH_MENU_KEY,
         char: "/",
         startOfLine: true,
-        allow: ({ state, range }) => slashAllowed(state, range),
-        items: ({ query }) => matchSlashItems(query).filter(isOffered),
+        // As the names are written: "/제목 1".
+        allowSpaces: true,
+        allow: ({ state, range }) => {
+          const query = state.doc.textBetween(range.from, range.to).slice(1);
+          // A sentence that begins with "/" is text: a shortcut would take out what is searched for.
+          return slashAllowed(state, range) && !(query.includes(" ") && offered(state, query).length === 0);
+        },
+        items: ({ editor, query }) => offered(editor.view.state, query),
         render,
       }),
     ];
@@ -233,6 +339,17 @@ export function insertSimpleBlock(
   block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment" | "emoji">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
+  if (block === "divider" || isLineKind(block)) {
+    chain
+      .command(({ tr }) => {
+        closeHistory(tr);
+        return block === "divider" ? putDivider(tr) : turnLineInto(tr, block);
+      })
+      .run();
+    // What is typed next is undone on its own.
+    editor.view.dispatch(closeHistory(editor.state.tr));
+    return;
+  }
   switch (block) {
     case "plainCheckbox":
       chain
@@ -251,6 +368,24 @@ export function insertSimpleBlock(
       chain.insertContent("[[").run();
       return;
   }
+}
+
+function turnLineInto(tr: Transaction, kind: LineKind): boolean {
+  putCursor(tr, convertRows(tr, [rowOfLine(tr.selection.$from)], kind).from);
+  return true;
+}
+
+/** Puts a rule in place of the empty line, with the cursor on an empty line after it. */
+function putDivider(tr: Transaction): boolean {
+  const { $from } = tr.selection;
+  const { horizontalRule, paragraph } = tr.doc.type.schema.nodes;
+  const rule = horizontalRule.create();
+  const start = $from.before();
+  const next = $from.node(-1).maybeChild($from.indexAfter(-1));
+  const hasLine = next?.type === paragraph && next.content.size === 0;
+  tr.replaceWith(start, $from.after(), hasLine ? rule : [rule, paragraph.create()]);
+  tr.setSelection(TextSelection.create(tr.doc, start + rule.nodeSize + 1));
+  return true;
 }
 
 /**

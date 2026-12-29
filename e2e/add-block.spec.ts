@@ -36,7 +36,6 @@ test.describe("마우스로", () => {
     await page.keyboard.type("가\n나");
     await pressPlus(page, "가");
     await expect(slashMenu(page)).toBeVisible();
-    await expect(slashMenu(page).getByRole("option")).toHaveCount(9);
     expect(await lines(body(page))).toEqual(["가", "", "나"]);
     await page.keyboard.type("새 글");
     await expect(slashMenu(page)).toHaveCount(0);
@@ -180,7 +179,8 @@ test.describe("마우스로", () => {
     await page.keyboard.type("짐");
     await detail.getByText("짐", { exact: true }).hover();
     await plus(page).click();
-    await expect(slashMenu(page).getByRole("option")).toHaveCount(4);
+    await expect(slashMenu(page)).toBeVisible();
+    await expect(slashMenu(page).getByRole("option", { name: "태스크" })).toHaveCount(0);
     await page.keyboard.type("표");
     expect(await lines(detail)).toEqual(["짐", "표"]);
   });

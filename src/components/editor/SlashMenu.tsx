@@ -21,6 +21,7 @@ import {
   type SlashBlock,
   type SlashItem,
   type SlashSession,
+  slashSections,
 } from "~/lib/editor/slash-menu.ts";
 import { insertLink } from "~/lib/editor/wiki-link.ts";
 import { localDate } from "~/lib/local-date.ts";
@@ -56,6 +57,13 @@ const ICON: Record<SlashBlock, IconName> = {
   table: "table",
   attachment: "image",
   emoji: "smile",
+  heading1: KIND_LOOK.heading1.icon,
+  heading2: KIND_LOOK.heading2.icon,
+  heading3: KIND_LOOK.heading3.icon,
+  bulletList: KIND_LOOK.bulletList.icon,
+  orderedList: KIND_LOOK.orderedList.icon,
+  blockquote: KIND_LOOK.blockquote.icon,
+  divider: "minus",
 };
 
 /**
@@ -68,6 +76,14 @@ const anchorAt = (editor: Editor, at: () => number) => ({
     return new DOMRect(left, top, 0, bottom - top);
   },
 });
+
+/** Shows the whole of an option in a list that scrolls, with the heading right above it. */
+function reveal(option: Element | undefined): void {
+  if (option?.matches(":first-child")) {
+    option.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]")?.scrollIntoView({ block: "nearest" });
+  }
+  option?.scrollIntoView({ block: "nearest" });
+}
 
 export function SlashMenu({
   bridge,
@@ -84,6 +100,7 @@ export function SlashMenu({
   const ensureDaily = useEnsureDaily();
   const navigate = useNavigate();
   const { outbox } = useDrafts();
+  const list = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   // The editor the file picker's files go into, at the cursor.
   const fileEditor = useRef<Editor | null>(null);
@@ -142,12 +159,17 @@ export function SlashMenu({
         return false;
       }
       const count = now.session.items.length;
+      // Here and not whenever `active` changes: a row must not move from under the mouse.
+      const move = (to: number) => {
+        setActive(to);
+        reveal(list.current?.querySelectorAll('[role="option"]')[to]);
+      };
       switch (event.key) {
         case "ArrowDown":
-          setActive((now.active + 1) % count);
+          move((now.active + 1) % count);
           return true;
         case "ArrowUp":
-          setActive((now.active - 1 + count) % count);
+          move((now.active - 1 + count) % count);
           return true;
         case "Enter":
         case "Tab":
@@ -175,9 +197,10 @@ export function SlashMenu({
           align="start"
           initialFocus={false}
           finalFocus={false}
+          // Keep focus in the editor, so the block lands at the caret and the keys still come here after a scroll bar is pulled.
+          onMouseDown={(e) => e.preventDefault()}
           className="w-[248px] p-[6px]"
         >
-          <p className="px-[8px] pt-[4px] pb-[6px] text-[11px] font-semibold text-subtle">블록 삽입</p>
           <Command
             shouldFilter={false}
             value={items[active]?.block ?? ""}
@@ -190,23 +213,26 @@ export function SlashMenu({
               )
             }
           >
-            <CommandList label="블록 삽입" className="p-0">
-              {items.map((item) => (
-                <CommandItem
-                  key={item.block}
-                  value={item.block}
-                  aria-keyshortcuts={item.shortcut && ariaShortcut(item.shortcut)}
-                  // Keep focus in the editor so the block lands at the caret.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onSelect={() => session && choose(session, item)}
-                  className="py-0"
-                >
-                  <Icon name={ICON[item.block]} className="text-muted" />
-                  <span className="flex-1">{item.name}</span>
-                  {item.hint ? <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd> : null}
-                  {item.shortcut ? <ShortcutHint id={item.shortcut} /> : null}
-                </CommandItem>
-              ))}
+            <CommandList ref={list} label="블록 삽입" className="p-0">
+              {session &&
+                slashSections(session).map((section) => (
+                  <CommandGroup key={section.name} heading={section.name}>
+                    {section.items.map((item) => (
+                      <CommandItem
+                        key={item.block}
+                        value={item.block}
+                        aria-keyshortcuts={item.shortcut && ariaShortcut(item.shortcut)}
+                        onSelect={() => choose(session, item)}
+                        className="py-0"
+                      >
+                        <Icon name={ICON[item.block]} className="text-muted" />
+                        <span className="flex-1">{item.name}</span>
+                        {item.hint ? <kbd className="font-mono text-[11px] text-subtle">{item.hint}</kbd> : null}
+                        {item.shortcut ? <ShortcutHint id={item.shortcut} /> : null}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))}
             </CommandList>
           </Command>
         </PopoverContent>

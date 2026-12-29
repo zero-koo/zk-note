@@ -15,7 +15,7 @@ import { ADOPTED_DOC, adoptDoc } from "~/lib/editor/adopt-doc.ts";
 import { BlockMenu } from "~/lib/editor/block-menu.ts";
 import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion.ts";
 import { noteExtensions, storedDoc } from "~/lib/editor/extensions.ts";
-import { type SlashBlock, SlashMenuExtension } from "~/lib/editor/slash-menu.ts";
+import { type SlashBlock, SlashMenuExtension, TEXT_BLOCKS } from "~/lib/editor/slash-menu.ts";
 import { TaskStatus } from "~/lib/editor/task-status.ts";
 import { TemplatePaste } from "~/lib/editor/template.ts";
 import { fromStored } from "~/lib/editor/tones.ts";
@@ -46,7 +46,7 @@ import { TemplateMenu } from "./TemplateMenu.tsx";
 import { type Template, useTemplates } from "./use-templates.ts";
 
 /** Those of a 노트 that need no 노트 to be in. */
-const SLASH_BLOCKS: SlashBlock[] = ["task", "plainCheckbox", "noteLink", "codeBlock", "table", "emoji"];
+const SLASH_BLOCKS: SlashBlock[] = ["task", "plainCheckbox", "noteLink", ...TEXT_BLOCKS, "emoji"];
 
 export function TemplatePage({ templateId }: { templateId: string }): ReactElement {
   const { templates, isOld } = useTemplates();

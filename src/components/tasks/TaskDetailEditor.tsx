@@ -14,7 +14,7 @@ import { withIds } from "~/lib/drafts/names.ts";
 import { BlockMenu } from "~/lib/editor/block-menu.ts";
 import { EmojiSuggestion } from "~/lib/editor/emoji-suggestion.ts";
 import { noteExtensions } from "~/lib/editor/extensions.ts";
-import { type SlashBlock, SlashMenuExtension } from "~/lib/editor/slash-menu.ts";
+import { type SlashBlock, SlashMenuExtension, TEXT_BLOCKS } from "~/lib/editor/slash-menu.ts";
 import { detailCodec, unsentOver } from "~/lib/editor/task-detail.ts";
 import { TaskFold } from "~/lib/editor/task-fold.ts";
 import { TaskStatus } from "~/lib/editor/task-status.ts";
@@ -39,7 +39,7 @@ import { EmojiList } from "../emoji/EmojiList.tsx";
 const OWN_CHANGE = "detailSync";
 
 /** What the slash menu offers in a detail: no links or files, which only a 노트 takes in, and no 태스크, which could be the detail's own. */
-const SLASH_BLOCKS: SlashBlock[] = ["plainCheckbox", "codeBlock", "table", "emoji"];
+const SLASH_BLOCKS: SlashBlock[] = ["plainCheckbox", ...TEXT_BLOCKS, "emoji"];
 
 interface TaskDetailEditorProps {
   task: Doc<"tasks">;
