@@ -101,7 +101,7 @@ test.describe("마우스와 키보드로", () => {
     await expect(body(page).locator("h1")).toHaveText("/usr");
     // A list goes by this too, but nothing says it is not what was meant to be written.
     await page.keyboard.type("\n/list");
-    await expect(options(page)).toHaveCount(2);
+    await expect(options(page).filter({ hasText: "글머리 목록" })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+Shift+Digit8");
     await expect(menu(page)).toHaveCount(0);
     await expect(body(page).locator("li")).toHaveText("/list");
@@ -130,15 +130,14 @@ test.describe("마우스와 키보드로", () => {
     const task = body(page).locator("li[data-task-id]");
     await task.hover();
     await task.getByRole("button", { name: "상세 쓰기" }).click();
-    await page.keyboard.type("살 것\n");
     await insert(page, "체크", "체크박스");
     await page.keyboard.type("우유");
     await expect(task.locator("li[data-check]")).toHaveText("우유");
-    await task.getByText("살 것", { exact: true }).hover();
+    await task.getByText("우유", { exact: true }).hover();
     await page.getByRole("button", { name: "블록 넣기", exact: true }).click();
     await options(page).filter({ hasText: "체크박스" }).click();
     await page.keyboard.type("빵");
-    await expect(task.locator("li[data-check]")).toHaveText(["빵", "우유"]);
+    await expect(task.locator("li[data-check]")).toHaveText(["우유", "빵"]);
     await expect(body(page).locator("li[data-check]")).toHaveCount(2);
   });
 

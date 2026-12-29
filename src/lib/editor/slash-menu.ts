@@ -17,9 +17,8 @@ import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
 import { convertRows, joinLists, putCursor, rowOfLine, sharedKind } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
-import { makePlainCheckbox } from "./plain-checkbox.ts";
 
-/** The kinds the line is turned into as the block menu does (`convertRows`). */
+/** The kinds that came with the basic blocks (zk-note#212), in the order they are listed. */
 const LINE_KINDS = [
   "heading1",
   "heading2",
@@ -29,6 +28,8 @@ const LINE_KINDS = [
   "blockquote",
 ] as const satisfies readonly BlockKind[];
 type LineKind = (typeof LINE_KINDS)[number];
+/** The kinds the line is turned into as the block menu does (`convertRows`). */
+type TurnedKind = LineKind | "plainCheckbox";
 
 export type SlashBlock =
   | "task"
@@ -177,27 +178,31 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
   return !isTaskTitle($from);
 }
 
-/** Whether `block` can go on the line the cursor is on. One of LINE_KINDS that the line is already would change nothing. */
+/** Whether `block` can go on the line the cursor is on. One of the kinds it is turned into that it is already would change nothing. */
 export function canPut({ doc, schema, selection }: EditorState, block: SlashBlock): boolean {
   const { $from: $pos } = selection;
   if (block === "divider") {
     const index = $pos.index(-1);
     return $pos.node(-1).canReplaceWith(index, index + 1, schema.nodes.horizontalRule);
   }
-  if (!isLineKind(block)) {
+  if (block === "table") {
+    return !isIn($pos, "table");
+  }
+  if (!isTurnedInto(block)) {
     return true;
   }
-  if (block === "blockquote" && isInQuote($pos)) {
+  if (block === "blockquote" && isIn($pos, "blockquote")) {
     return false;
   }
   return sharedKind(doc, [rowOfLine($pos)]) !== block;
 }
 
-const isLineKind = (block: SlashBlock): block is LineKind => LINE_KINDS.some((kind) => kind === block);
+const isTurnedInto = (block: SlashBlock): block is TurnedKind =>
+  block === "plainCheckbox" || LINE_KINDS.some((kind) => kind === block);
 
-function isInQuote($pos: ResolvedPos): boolean {
+function isIn($pos: ResolvedPos, name: "blockquote" | "table"): boolean {
   for (let { depth } = $pos; depth > 0; depth--) {
-    if ($pos.node(depth).type.name === "blockquote") {
+    if ($pos.node(depth).type.name === name) {
       return true;
     }
   }
@@ -339,7 +344,7 @@ export function insertSimpleBlock(
   block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment" | "emoji">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
-  if (block === "divider" || isLineKind(block)) {
+  if (block === "divider" || isTurnedInto(block)) {
     chain
       .command(({ tr }) => {
         closeHistory(tr);
@@ -351,12 +356,6 @@ export function insertSimpleBlock(
     return;
   }
   switch (block) {
-    case "plainCheckbox":
-      chain
-        .setParagraph()
-        .command(({ tr }) => makePlainCheckbox(tr))
-        .run();
-      return;
     case "codeBlock":
       chain.setCodeBlock().run();
       return;
@@ -370,7 +369,7 @@ export function insertSimpleBlock(
   }
 }
 
-function turnLineInto(tr: Transaction, kind: LineKind): boolean {
+function turnLineInto(tr: Transaction, kind: TurnedKind): boolean {
   putCursor(tr, convertRows(tr, [rowOfLine(tr.selection.$from)], kind).from);
   return true;
 }

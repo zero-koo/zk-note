@@ -117,8 +117,9 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
     return;
   }
   const slash = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
-  // The menu names the shortcut, so it may be pressed over a line that says "/".
-  if (slash?.active) {
+  // The menu names the shortcut, so it may be pressed over the "/" that opened it. What is typed after that may
+  // be text, such as a path, and stays, whether the menu finds anything by it or not.
+  if (slash?.active && slash.range.to - slash.range.from === "/".length) {
     editor.commands.deleteRange(slash.range);
   }
   closeSlashMenu(editor);
@@ -160,8 +161,10 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
     if (isPlainCheckbox($from.node(-1))) {
       return commands.liftListItem("listItem");
     }
-    // Says no of a line that is one already.
-    commands.setParagraph();
+    // Of a line that is one already, it would make one outside of the quote it is in.
+    if ($from.parent.type.name !== "paragraph") {
+      commands.setParagraph();
+    }
     return commands.command(({ tr }) => makePlainCheckbox(tr));
   },
   blockquote: (commands) => commands.toggleBlockquote(),
