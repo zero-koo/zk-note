@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { kept, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
-import { ask, body, onAnotherDevice, openNewNote, untilNoteKept, write } from "./notes.ts";
+import { ask, body, noteId, onAnotherDevice, openNewNote, untilNoteKept, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { accountRow, chooseLogout, loginButton, logOut, signIn, unsentDialog } from "./sign-in.ts";
 
@@ -21,6 +21,7 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
     await openNewNote(page);
     await write(page, "보던 글");
     await untilNoteKept(page, "보던 글");
+    await untilKept(page, "tree:get", noteId(page));
     const note = new URL(page.url()).pathname;
 
     await page.goto("/projects");
@@ -104,7 +105,6 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
 
   test("열어 본 적 없는 화면은 연결되면 보인다고 알린다", async ({ page, user, network }) => {
     await signIn(page, user);
-    await untilKept(page, "auth:currentUser", user.name);
     await network.cutBackend();
     await page.goto("/projects");
     await expect(shown(page).getByText("연결되면 보입니다")).toBeVisible();
@@ -116,7 +116,6 @@ test.describe("서버에 닿지 않아도 열어 본 것이 바로 보인다", (
 test.describe("이 기기에 남은 것은 그 사용자의 것이다", () => {
   test.beforeEach(async ({ page, user }) => {
     await signIn(page, user);
-    await untilKept(page, "auth:currentUser", user.name);
   });
 
   test("오프라인에서 로그아웃하면 지워진다", async ({ page, network }) => {
@@ -145,7 +144,6 @@ test.describe("이 기기에 남은 것은 그 사용자의 것이다", () => {
     await logOut(page);
     await expect(loginButton(page)).toBeVisible();
     await signIn(page, { id: crypto.randomUUID(), name: "밥" });
-    await untilKept(page, "auth:currentUser", "밥");
     expect((await kept(page)).join()).not.toContain("앨리스");
 
     await network.cutBackend();

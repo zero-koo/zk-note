@@ -3,7 +3,7 @@
 import process from "node:process";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 
-/** How much later than it should the browser keeps a result the test does not wait for, to find a test that leaves too soon (docs/agents/e2e.md). */
+/** How much later than it should the browser keeps a result the test does not wait for, to find a test that cuts and reopens too soon (docs/agents/e2e.md). */
 export const KEEP_LATE_MS = Number(process.env.E2E_KEEP_LATE_MS ?? 0);
 
 /** Must be called before the browser opens the app. */
@@ -13,7 +13,7 @@ export const keepLate = (context: BrowserContext) =>
       row: { owner: string; key: string; json: string };
       db: IDBDatabase;
     }
-    const { put, delete: remove } = IDBObjectStore.prototype;
+    const { put, delete: remove, clear } = IDBObjectStore.prototype;
     const late = new Map<string, Late>();
     const write = (id: string, { row, db }: Late) => {
       late.delete(id);
@@ -34,6 +34,12 @@ export const keepLate = (context: BrowserContext) =>
     IDBObjectStore.prototype.delete = function (key) {
       late.delete(JSON.stringify(key));
       return remove.call(this, key);
+    };
+    IDBObjectStore.prototype.clear = function () {
+      if (this.transaction.db.name === "zk-note-cache") {
+        late.clear();
+      }
+      return clear.call(this);
     };
     addEventListener("keep-now", (event) => {
       const [query, text] = (event as CustomEvent<[string, string]>).detail;

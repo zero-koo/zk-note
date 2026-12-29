@@ -9,7 +9,7 @@ import { expect } from "@playwright/test";
 import { drafts, finishWriting, holdNextWrite, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { compose } from "./ime.ts";
-import { ask, body, openNewNote, untilNoteKept, untilWritable, write } from "./notes.ts";
+import { ask, body, openNewNote, untilNoteKept, untilWritable, withTask, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
 import { show } from "./screen.ts";
 import { signIn } from "./sign-in.ts";
@@ -59,7 +59,7 @@ test("체크박스에 친 글이 남는다", async ({ page, user, network }) => 
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
   await untilKept(page, "tasks:lookup", "장보기");
-  await untilNoteKept(page, "taskId");
+  await untilNoteKept(page, (await withTask(body(page)).getAttribute("data-task-id"))!);
 
   await network.cutBackend();
   await leaveOnceTyped(page, "우유", () => page.keyboard.type(", 우유"));
@@ -73,7 +73,7 @@ test("체크박스에 조합하던 한글이 남는다", async ({ context, page,
   await expect.poll(() => savedNote(page)).toContain("taskId");
   await expect(saved(page)).toBeVisible();
   await untilKept(page, "tasks:lookup", "장보기");
-  await untilNoteKept(page, "taskId");
+  await untilNoteKept(page, (await withTask(body(page)).getAttribute("data-task-id"))!);
 
   await network.cutBackend();
   const ime = await context.newCDPSession(page);
