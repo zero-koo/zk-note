@@ -476,6 +476,14 @@ export function convertRows(tr: Transaction, rows: readonly Row[], kind: BlockKi
   return settle(tr, from, from + content.size);
 }
 
+/** Turns the line the cursor is on into `kind`, the cursor staying where it is in it. */
+export function turnLine(tr: Transaction, kind: BlockKind): true {
+  const row = rowOfLine(tr.selection.$from);
+  const offset = tr.selection.$from.parentOffset;
+  putCursor(tr, convertRows(tr, [row], kind).from, offset);
+  return true;
+}
+
 function blocksFrom(parts: readonly Part[], kind: BlockKind, schema: Schema): ProseMirrorNode[] {
   const { paragraph, heading, blockquote, codeBlock, bulletList, orderedList, taskList, listItem, taskItem } = schema.nodes;
   const inLine = (part: Part) => ("kept" in part ? [part.kept] : [paragraph.create(null, part.line), ...part.under]);

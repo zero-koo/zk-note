@@ -15,7 +15,7 @@ import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } 
 import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
 import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
-import { convertRows, joinLists, putCursor, rowOfLine, sharedKind } from "./blocks.ts";
+import { joinLists, rowOfLine, sharedKind, turnLine } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
 
 /** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
@@ -247,20 +247,19 @@ export function closeSlashMenu({ view }: Editor): void {
 }
 
 /**
- * Closes the menu, with the "/" that opened it taken out. What is typed after
- * that may be text, such as a path, and all of it stays, whether the menu
- * finds anything by it or not. Says whether a menu was open with nothing
- * typed to search it.
+ * Leaves the menu for a shortcut. What was typed to search it may be text, such
+ * as a path, and all of it stays, whether the menu finds anything by it or not.
+ * A "/" alone is left to the caller to take out along with what it changes, so
+ * that one undo brings it back, and the menu closes once it is gone.
  */
-export function leaveSlashMenu(editor: Editor): boolean {
+export function leaveSlashMenu(editor: Editor): { isBare: boolean; slash: Range | null } {
   const typed = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
-  const isSlashAlone = typed?.active === true && typed.range.to - typed.range.from === "/".length;
-  const isBare = isSlashAlone || openedAt(editor.state) !== null;
-  if (isSlashAlone) {
-    editor.commands.deleteRange(typed.range);
+  if (typed?.active === true && typed.range.to - typed.range.from === "/".length) {
+    return { isBare: true, slash: typed.range };
   }
+  const isBare = openedAt(editor.state) !== null;
   closeSlashMenu(editor);
-  return isBare;
+  return { isBare, slash: null };
 }
 
 /** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
@@ -365,7 +364,7 @@ export function insertSimpleBlock(
     chain
       .command(({ tr }) => {
         closeHistory(tr);
-        return block === "divider" ? putDivider(tr) : turnLineInto(tr, block);
+        return block === "divider" ? putDivider(tr) : turnLine(tr, block);
       })
       .run();
     // What is typed next is undone on its own.
@@ -384,11 +383,6 @@ export function insertSimpleBlock(
       chain.insertContent("[[").run();
       return;
   }
-}
-
-function turnLineInto(tr: Transaction, kind: TurnedKind): boolean {
-  putCursor(tr, convertRows(tr, [rowOfLine(tr.selection.$from)], kind).from);
-  return true;
 }
 
 /** Puts a rule in place of the empty line, with the cursor on an empty line after it. */
