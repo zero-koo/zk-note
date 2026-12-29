@@ -22,10 +22,18 @@ import {
   setTarget,
   targetRows,
 } from "../block-menu.ts";
-import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowOfLine, rowsIn } from "../blocks.ts";
+import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowsIn } from "../blocks.ts";
 import { noteExtensions } from "../extensions.ts";
 import { BLOCK_KINDS, type BlockKind } from "../kinds.ts";
-import { closeSlashMenu, openSlashMenu, SLASH_MENU_KEY, SlashMenuExtension } from "../slash-menu.ts";
+import {
+  canPut,
+  closeSlashMenu,
+  insertCheckbox,
+  insertSimpleBlock,
+  openSlashMenu,
+  SLASH_MENU_KEY,
+  SlashMenuExtension,
+} from "../slash-menu.ts";
 import { openEditor } from "./editor.ts";
 import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
@@ -603,34 +611,155 @@ describe("a shortcut pressed with the slash menu open", () => {
   });
 
   const beside = (line: string) => p("앞") + line + p("뒤");
-  it.each(
-    places.flatMap(([where, holding]) =>
-      (["task", "plainCheckbox", "heading1", "codeBlock"] as const).map((kind) => [kind, where, holding] as const),
-    ),
-  )("%s turns the line alone into it in %s, as the menu does", (kind, _, holding) => {
-    const editor = openMenu(holding(beside(p("/"))), "/");
-    const expected = open(holding(beside(p("여기"))));
-    const at = endOf(expected, "여기");
-    expected.commands.setTextSelection({ from: at - 2, to: at });
-    expected.commands.deleteSelection();
-    convertBlocks(expected, [rowOfLine(expected.state.selection.$from)], kind, []);
-    press(editor, kind);
-    expect(editor.getJSON()).toEqual(expected.getJSON());
-    expect(editor.state.doc.textContent).toContain("앞뒤");
+  const itemsOf = (tag: "ul" | "ol", ticked = "") =>
+    `<${tag}>${["앞", "/", "뒤"].map((text) => `<li${ticked}>${p(text)}</li>`).join("")}</${tag}>`;
+  const quote = (inner: string) => `<blockquote>${inner}</blockquote>`;
+  const detail = (inner: string) => tasks(task("일", { id: "t1" }, inner));
+  const cell = (inner: string) => `<table><tr><td>${inner}</td></tr></table>`;
+  const underItem = `<ul><li>${p("가")}${beside(p("/"))}</li></ul>`;
+  const boxes = itemsOf("ul", ' data-check="true"');
+  const LINE = "paragraph";
+  const [IN_QUOTE, IN_DETAIL, IN_CELL] = [
+    `blockquote>${LINE}`,
+    `taskList>taskItem>${LINE}`,
+    `table>tableRow>tableCell>${LINE}`,
+  ];
+  /** Where the slash stands, and what the line is in once a shortcut is pressed that the menu there does not name. */
+  const grid: [string, string, Partial<Record<BlockKind, string>>][] = [
+    ["the body", beside(p("/")), { paragraph: LINE }],
+    ["a heading", beside("<h1>/</h1>"), { paragraph: LINE, heading1: LINE }],
+    ["a bullet", itemsOf("ul"), { paragraph: LINE, bulletList: LINE }],
+    ["a number", itemsOf("ol"), { paragraph: LINE, orderedList: LINE }],
+    ["a 체크박스", boxes, { paragraph: LINE, plainCheckbox: LINE }],
+    // Code would lose the list.
+    [
+      "a bullet with a list under it",
+      `<ul><li>${p("앞")}</li><li>${p("/")}${ul(p("아래"))}</li><li>${p("뒤")}</li></ul>`,
+      { paragraph: LINE, bulletList: LINE, codeBlock: `bulletList>listItem>${LINE}` },
+    ],
+    // The 태스크 is not read yet, so what is in it is not known.
+    [
+      "a bullet with a 태스크 under it",
+      `<ul><li>${p("앞")}</li><li>${p("/")}${tasks(task("빵", { id: "t2" }))}</li><li>${p("뒤")}</li></ul>`,
+      Object.fromEntries(BLOCK_KINDS.map((kind) => [kind, `bulletList>listItem>${LINE}`])),
+    ],
+    ["a line under a bullet", underItem, { paragraph: `bulletList>listItem>${LINE}` }],
+    ["a quote", quote(beside(p("/"))), { paragraph: LINE, blockquote: LINE }],
+    ["a heading in a quote", quote(beside("<h1>/</h1>")), { paragraph: IN_QUOTE, heading1: IN_QUOTE, blockquote: LINE }],
+    [
+      "a bullet in a quote",
+      quote(itemsOf("ul")),
+      { paragraph: IN_QUOTE, bulletList: IN_QUOTE, blockquote: `bulletList>listItem>${LINE}` },
+    ],
+    // It cannot leave the quote without the item it is under.
+    [
+      "a line under a bullet in a quote",
+      quote(underItem),
+      { paragraph: `blockquote>bulletList>listItem>${LINE}`, blockquote: `blockquote>bulletList>listItem>${LINE}` },
+    ],
+    ["a 태스크's detail", detail(beside(p("/"))), { paragraph: IN_DETAIL }],
+    ["a bullet in a detail", detail(itemsOf("ul")), { paragraph: IN_DETAIL, bulletList: IN_DETAIL }],
+    ["a quote in a detail", detail(quote(beside(p("/")))), { paragraph: IN_DETAIL, blockquote: IN_DETAIL }],
+    ["a table's cell", cell(beside(p("/"))), { paragraph: IN_CELL }],
+    ["a bullet in a cell", cell(itemsOf("ul")), { paragraph: IN_CELL, bulletList: IN_CELL }],
+    ["a number in a cell", cell(itemsOf("ol")), { paragraph: IN_CELL, orderedList: IN_CELL }],
+    ["a 체크박스 in a cell", cell(boxes), { paragraph: IN_CELL, plainCheckbox: IN_CELL }],
+    ["a quote in a cell", cell(quote(beside(p("/")))), { paragraph: IN_CELL, blockquote: IN_CELL }],
+  ];
+  const nameOf = ({ type, attrs }: ProseMirrorNode): string => {
+    if (type.name === "heading") {
+      return `heading${attrs.level}`;
+    }
+    return type.name === "listItem" && attrs.checked !== null ? "checkbox" : type.name;
+  };
+  /** The line that says `text` and all it is in, from the outside in. */
+  const placeOf = (editor: Editor, text: string): string => {
+    const $pos = editor.state.doc.resolve(endOf(editor, text));
+    return Array.from({ length: $pos.depth }, (_, depth) => nameOf($pos.node(depth + 1))).join(">");
+  };
+  /** What the innermost of those are once the line is of a kind. */
+  const MADE: Record<BlockKind, string> = {
+    paragraph: LINE,
+    heading1: "heading1",
+    heading2: "heading2",
+    heading3: "heading3",
+    bulletList: `bulletList>listItem>${LINE}`,
+    orderedList: `orderedList>listItem>${LINE}`,
+    plainCheckbox: `bulletList>checkbox>${LINE}`,
+    task: `taskList>taskItem>${LINE}`,
+    blockquote: `blockquote>${LINE}`,
+    codeBlock: "codeBlock",
+  };
+  const choose = (editor: Editor, kind: BlockKind) => {
+    const { from } = editor.state.selection;
+    const range = { from: from - 1, to: from };
+    if (kind === "task") {
+      editor.commands.deleteRange(range);
+      insertCheckbox(editor, { title: "" });
+    } else if (kind !== "paragraph") {
+      insertSimpleBlock(editor, range, kind);
+    }
+  };
+  const stateOf = ({ state }: Editor) => ({ doc: state.doc.toJSON(), selection: state.selection.toJSON() });
+
+  describe.each(grid)("on %s between two lines", (_, html, unnamed) => {
+    const named = BLOCK_KINDS.filter((kind) => kind !== "paragraph" && unnamed[kind] === undefined);
+
+    it("names in the menu all but those", () => {
+      const { state } = openMenu(html, "/");
+      expect(BLOCK_KINDS.filter((kind) => kind !== "paragraph" && canPut(state, kind))).toEqual(named);
+    });
+
+    it.each(named)("%s does what the menu does", (kind) => {
+      const [editor, menu] = [openMenu(html, "/"), openMenu(html, "/")];
+      press(editor, kind);
+      choose(menu, kind);
+      expect(stateOf(editor)).toEqual(stateOf(menu));
+    });
+
+    it.each(BLOCK_KINDS)("%s changes that line alone, keeps the cursor in it and is undone at once", (kind) => {
+      const editor = openMenu(html, "/");
+      const before = stateOf(editor);
+      const around = ["앞", "뒤"].map((line) => placeOf(editor, line));
+      const text = editor.state.doc.textContent;
+      press(editor, kind);
+      const after = stateOf(editor);
+      editor.commands.insertContent("여기");
+      expect(editor.state.doc.textContent).toBe(text.replace("/", "여기"));
+      expect(["앞", "뒤"].map((line) => placeOf(editor, line))).toEqual(around);
+      expect(placeOf(editor, "여기")).toMatch(new RegExp(unnamed[kind] ? `^${unnamed[kind]}$` : `${MADE[kind]}$`, "u"));
+      editor.commands.undo();
+      expect(stateOf(editor)).toEqual(after);
+      editor.commands.undo();
+      expect(stateOf(editor)).toEqual(before);
+    });
+
+    it.each(BLOCK_KINDS)("%s does the same in the menu opened without a slash", (kind) => {
+      const [editor, plus] = [openMenu(html, "/"), openMenu(html, "/")];
+      plus.commands.deleteRange({ from: plus.state.selection.from - 1, to: plus.state.selection.from });
+      openSlashMenu(plus);
+      press(editor, kind);
+      press(plus, kind);
+      expect(stateOf(plus)).toEqual(stateOf(editor));
+    });
   });
 
-  it.each(["heading1", "plainCheckbox"] as const)("%s does so in the menu opened without a slash", (kind) => {
-    const editor = openMenu(`<blockquote>${beside(p("/"))}</blockquote>`, "/");
-    editor.commands.deleteRange({ from: editor.state.selection.from - 1, to: editor.state.selection.from });
-    openSlashMenu(editor);
-    press(editor, kind);
-    const quote = editor.state.doc.firstChild!;
-    expect(quote.type.name).toBe("blockquote");
-    expect(quote.children.map(({ type }) => type.name)).toEqual([
-      "paragraph",
-      kind === "heading1" ? "heading" : "bulletList",
-      "paragraph",
-    ]);
+  it("goes on counting in a quote parted around a number", () => {
+    const editor = openMenu(quote(itemsOf("ol")), "/");
+    press(editor, "blockquote");
+    const lists = editor.state.doc.children.slice(0, 3).map((node) => node.firstChild!);
+    expect(lists.map(({ attrs }) => attrs.start ?? null)).toEqual([1, null, 3]);
+    expect(editor.state.doc.child(1).attrs.start).toBe(2);
+  });
+
+  it.each(["앞", "뒤"])("leaves no empty quote where the line has only %s beside it", (text) => {
+    const editor = openMenu(quote(text === "앞" ? p("앞") + p("/") : p("/") + p("뒤")), "/");
+    press(editor, "blockquote");
+    const types = ["blockquote", "paragraph"];
+    expect(editor.state.doc.children.slice(0, 2).map(({ type }) => type.name)).toEqual(
+      text === "앞" ? types : types.reverse(),
+    );
+    expect(editor.state.doc.childCount).toBe(3);
   });
 
   const undoPlaces: [string, (line: string) => string][] = [

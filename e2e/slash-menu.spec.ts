@@ -2,6 +2,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { allSent } from "./device-cache.ts";
 import { finger } from "./finger.ts";
 import { test } from "./fixtures.ts";
 import { ask, body, noteId, openNewNote } from "./notes.ts";
@@ -184,6 +185,76 @@ test.describe("마우스와 키보드로", () => {
     await page.keyboard.type("빵");
     await expect(task.locator("li[data-check]")).toHaveText(["우유", "빵"]);
     await expect(body(page).locator("li[data-check]")).toHaveCount(2);
+  });
+
+  test("인용 안의 / 줄에서 누른 인용과 본문 단축키는 그 줄만 인용에서 꺼낸다", async ({ page }) => {
+    const blocks = body(page).locator(":scope > *");
+    await page.keyboard.type("> 앞\n뒤");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("End");
+    await page.keyboard.type("\n/");
+    for (const key of ["ControlOrMeta+Shift+b", "ControlOrMeta+Alt+Digit0"]) {
+      await expect(menu(page)).toBeVisible();
+      await page.keyboard.press(key);
+      await expect(menu(page)).toHaveCount(0);
+      await expect(body(page).locator("blockquote")).toHaveText(["앞", "뒤"]);
+      await page.keyboard.type("사이");
+      await expect(body(page).locator("blockquote + p").first()).toHaveText("사이");
+      await expect(blocks.first()).toHaveText("앞");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(body(page).locator("blockquote + p").first()).toHaveText("");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(body(page).locator("blockquote")).toHaveCount(1);
+      await expect(body(page).locator("blockquote > p")).toHaveText(["앞", "/", "뒤"]);
+      // The menu does not come back with the slash, so it is typed anew.
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type("/");
+    }
+  });
+
+  test("목록의 항목에서 메뉴로 고른 태스크와 코드블록은 그 항목을 바꾼다", async ({ page }) => {
+    await page.keyboard.type("- 가\n/태스크");
+    await expect(selected(page)).toContainText("태스크");
+    await page.keyboard.press("Enter");
+    await page.getByPlaceholder("태스크 찾기 또는 새로 만들기").fill("장보기");
+    await page.keyboard.press("Enter");
+    await expect(body(page).locator("li[data-task-id]")).toContainText("장보기");
+    await expect(body(page).locator("ul:not([data-type]) > li")).toHaveText(["가"]);
+
+    await openNewNote(page);
+    await body(page).click();
+    await page.keyboard.type("> - 가\n");
+    await insert(page, "코드", "코드블록");
+    await page.keyboard.type("x = 1");
+    await expect(body(page).locator("blockquote pre")).toContainText("x = 1");
+    await expect(body(page).locator("blockquote li")).toHaveText("가");
+  });
+
+  test("글이 딸린 항목에서 이미 있는 태스크를 고르면 그 글은 태스크의 상세에 덮이지 않고 아래에 남는다", async ({ page }) => {
+    await page.keyboard.type("[ ] 장보기");
+    const task = body(page).locator("li[data-task-id]");
+    await task.hover();
+    await task.getByRole("button", { name: "상세 쓰기" }).click();
+    await page.keyboard.type("우유");
+    await expect(task).toContainText("우유");
+    await allSent(page);
+
+    await openNewNote(page);
+    await body(page).click();
+    await page.keyboard.type("- 위\n");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("글");
+    await expect(body(page).locator("li li")).toHaveText("글");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await insert(page, "태스크", "태스크");
+    await page.getByPlaceholder("태스크 찾기 또는 새로 만들기").fill("장보기");
+    await expect(page.getByRole("option", { name: "장보기", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(task).toContainText("우유");
+    await expect(task).not.toContainText("글");
+    await expect(body(page).locator("ul:not([data-type]) > li").filter({ hasText: "글" })).toHaveText("글");
   });
 
   test("표의 칸에서는 표가 나오지 않는다", async ({ page }) => {
