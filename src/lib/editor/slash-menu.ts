@@ -15,7 +15,7 @@ import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } 
 import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
 import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
-import { joinLists, rowOfLine, sharedKind, turnLine } from "./blocks.ts";
+import { joinLists, rowOfLine, sharedKind, turnLines } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
 
 /** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
@@ -247,19 +247,20 @@ export function closeSlashMenu({ view }: Editor): void {
 }
 
 /**
- * Leaves the menu for a shortcut. What was typed to search it may be text, such
- * as a path, and all of it stays, whether the menu finds anything by it or not.
- * A "/" alone is left to the caller to take out along with what it changes, so
- * that one undo brings it back, and the menu closes once it is gone.
+ * Leaves the menu for a shortcut. Gives the range of what opened it, empty when
+ * no "/" was typed, or null when no menu was open or it had been searched: what
+ * is typed after the "/" may be text, such as a path, and all of it stays. The
+ * "/" is left to the caller to take out along with what it changes, so that one
+ * undo brings it back, and its menu closes once it is gone.
  */
-export function leaveSlashMenu(editor: Editor): { isBare: boolean; slash: Range | null } {
+export function leaveSlashMenu(editor: Editor): Range | null {
   const typed = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
   if (typed?.active === true && typed.range.to - typed.range.from === "/".length) {
-    return { isBare: true, slash: typed.range };
+    return typed.range;
   }
-  const isBare = openedAt(editor.state) !== null;
+  const at = openedAt(editor.state);
   closeSlashMenu(editor);
-  return { isBare, slash: null };
+  return at === null ? null : { from: at, to: at };
 }
 
 /** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
@@ -364,7 +365,7 @@ export function insertSimpleBlock(
     chain
       .command(({ tr }) => {
         closeHistory(tr);
-        return block === "divider" ? putDivider(tr) : turnLine(tr, block);
+        return block === "divider" ? putDivider(tr) : turnLines(tr, block);
       })
       .run();
     // What is typed next is undone on its own.

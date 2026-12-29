@@ -14,7 +14,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import type { NodeView } from "@tiptap/pm/view";
-import { isPlainCheckbox, joinLists, turnLine } from "./blocks.ts";
+import { isPlainCheckbox, joinLists, turnLines } from "./blocks.ts";
 import type { MarkdownSerializerState } from "./markdown-types.ts";
 
 /** What makes one when typed at the start of a line, round where a 태스크's is square. */
@@ -159,7 +159,7 @@ export function makePlainCheckbox(tr: Transaction, checked = false): boolean {
     tr.wrap(line, wrapping);
     joinLists(tr, [tr.selection.$from.before(-2)]);
   } else if ($from.node(-2).type === orderedList) {
-    turnLine(tr, "plainCheckbox");
+    turnLines(tr, "plainCheckbox");
   }
   tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", checked);
   return true;

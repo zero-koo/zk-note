@@ -25,7 +25,7 @@ import { isPressed, keymapFor } from "../shortcuts.ts";
 import {
   type BlockRange,
   canMove,
-  convertRows,
+  convertKeepingPlace,
   deleteRows,
   duplicateRows,
   gapAfter,
@@ -45,10 +45,12 @@ import {
   rangeOf,
   rowOfLine,
   rowsBetween,
+  rowsOfLines,
   sharedKind,
-  turnLine,
+  turnLines,
 } from "./blocks.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
+import { asOwnStep } from "./own-step.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
 import { canPut, isTaskTitle, leaveSlashMenu, openSlashMenu, slashAllowed } from "./slash-menu.ts";
 import { isInFrozen, isReady } from "./task-status.ts";
@@ -118,14 +120,14 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
   if (!editor.isEditable) {
     return;
   }
-  const { isBare, slash } = leaveSlashMenu(editor);
-  if (!turnInto(editor, kind, isBare, slash) && slash) {
+  const slash = leaveSlashMenu(editor);
+  if (!turnInto(editor, kind, slash) && slash) {
     edit(editor, (tr) => tr.delete(slash.from, slash.to).docChanged);
   }
 }
 
-/** Says whether it changed anything. The `slash` that opened the menu goes in the same step of undo. */
-function turnInto(editor: Editor, kind: BlockKind, isInMenu: boolean, slash: Range | null): boolean {
+/** Says whether it changed anything. The `slash` that opened the menu, if one is open, goes in the same step of undo. */
+function turnInto(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
   const { state } = editor;
   const convert = (those: readonly Row[], to: BlockKind): boolean => {
     if (slash) {
@@ -135,7 +137,7 @@ function turnInto(editor: Editor, kind: BlockKind, isInMenu: boolean, slash: Ran
     return true;
   };
   // The menu names the shortcut, which then does what the menu would: to the line alone, in a quote and a cell too.
-  if (isInMenu && kind !== "paragraph" && canPut(state, kind)) {
+  if (slash && kind !== "paragraph" && canPut(state, kind)) {
     const row = rowOfLine(state.selection.$from);
     return actionsFor(state, [row]).kinds.has(kind) && convert([row], kind);
   }
@@ -161,8 +163,8 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   heading1: (commands) => commands.toggleHeading({ level: 1 }),
   heading2: (commands) => commands.toggleHeading({ level: 2 }),
   heading3: (commands) => commands.toggleHeading({ level: 3 }),
-  bulletList: (commands, state) => unboxed(commands, state, "bulletList") || commands.toggleBulletList(),
-  orderedList: (commands, state) => unboxed(commands, state, "orderedList") || commands.toggleOrderedList(),
+  bulletList: (commands, state) => unboxInto(commands, state, "bulletList") || commands.toggleBulletList(),
+  orderedList: (commands, state) => unboxInto(commands, state, "orderedList") || commands.toggleOrderedList(),
   // A 태스크 under another would come out from under it.
   task: (commands, { selection: { $from } }) =>
     !(isTaskTitle($from) && $from.node(-1).attrs.taskId !== null) && commands.toggleTaskList(),
@@ -183,30 +185,26 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   codeBlock: (commands, { selection: { $from } }) => !isTaskTitle($from) && commands.toggleCodeBlock(),
 };
 
-/** Makes a 체크박스 an item of a list, whose own command would keep the box or take the line out. False for any other line. */
-const unboxed = (commands: Commands, { selection: { $from } }: EditorState, kind: "bulletList" | "orderedList"): boolean =>
-  isPlainCheckbox($from.node(-1)) && $from.index(-1) === 0 && commands.command(({ tr }) => turnLine(tr, kind));
+/** Makes 체크박스 items of a list, whose own command would keep the box or take the line out. False when none is picked. */
+const unboxInto = (commands: Commands, { selection }: EditorState, kind: "bulletList" | "orderedList"): boolean =>
+  rowsOfLines(selection).some(({ node }) => isPlainCheckbox(node)) && commands.command(({ tr }) => turnLines(tr, kind));
 
 /** Not when a 태스크 would be left behind, or lose its title. Says whether it changed anything. */
 function toggleInCell(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
   const { state } = editor;
-  editor.commands.command(({ commands, tr }) => {
-    closeHistory(tr);
-    if (slash) {
-      tr.delete(slash.from, slash.to);
-    }
-    const isDone = CELL_EDITS[kind](commands, state);
-    if (!hasSameTasks(state.doc, tr.doc)) {
-      tr.setMeta("preventDispatch", true);
-    }
-    return isDone;
-  });
-  const isChanged = !editor.state.doc.eq(state.doc);
-  if (isChanged) {
-    // What is typed next is undone on its own.
-    editor.view.dispatch(closeHistory(editor.state.tr));
-  }
-  return isChanged;
+  asOwnStep(editor, () =>
+    editor.commands.command(({ commands, tr }) => {
+      if (slash) {
+        tr.delete(slash.from, slash.to);
+      }
+      const isDone = CELL_EDITS[kind](commands, state);
+      if (!hasSameTasks(state.doc, tr.doc)) {
+        tr.setMeta("preventDispatch", true);
+      }
+      return isDone;
+    }),
+  );
+  return !editor.state.doc.eq(state.doc);
 }
 
 function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
@@ -420,56 +418,6 @@ export const moveBlocksTo = (editor: Editor, rows: readonly Row[], gap: number):
     }
     return true;
   });
-
-/** How much is written from `from` to `pos`, a line's end counting as one. It stays the same when the blocks change kind. */
-function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number {
-  let count = 0;
-  if (pos > from) {
-    doc.nodesBetween(from, pos, (node, at) => {
-      if (!node.isTextblock) {
-        return true;
-      }
-      const { size } = node.content;
-      count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
-      return false;
-    });
-  }
-  return count;
-}
-
-/** The place in `range` that has `count` written before it, or the end of its last line. */
-function placeAfter(doc: ProseMirrorNode, { from, to }: BlockRange, count: number): number {
-  let place = from;
-  let left = count;
-  doc.nodesBetween(from, to, (node, at) => {
-    if (!node.isTextblock) {
-      return true;
-    }
-    if (left >= 0) {
-      place = at + 1 + Math.min(left, node.content.size);
-    }
-    left -= node.content.size + 1;
-    return false;
-  });
-  return place;
-}
-
-/** Turns the rows into `kind`, with the cursor, or what was picked, where it was in the text. */
-function convertKeepingPlace(tr: Transaction, rows: readonly Row[], kind: BlockKind): BlockRange {
-  const { from, to, anchor, head } = tr.selection;
-  const offset = head - lineStart(tr.doc, rows[0].pos);
-  const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > lastOf(rows).pos;
-  const picked = [anchor, head].map((pos) => writtenBefore(tr.doc, rows[0].pos, pos));
-  const range = convertRows(tr, rows, kind);
-  // What was picked over several lines stays picked, for the next change to be to them all as well.
-  if (rows.length > 1 && isPicked) {
-    const [$anchor, $head] = picked.map((count) => tr.doc.resolve(placeAfter(tr.doc, range, count)));
-    tr.setSelection(TextSelection.between($anchor, $head));
-  } else {
-    putCursor(tr, range.from, offset);
-  }
-  return range;
-}
 
 /** @param lost  The 태스크 of the checkboxes among the rows that become something else. */
 export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockKind, lost: readonly TrashedTask[]): boolean =>
