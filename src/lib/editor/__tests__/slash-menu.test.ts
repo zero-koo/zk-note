@@ -406,6 +406,14 @@ describe("insertCheckbox", () => {
     });
   });
 
+  it("leaves the 태스크 whose title is empty, and puts the checkbox under it", () => {
+    const editor = empty(h.tasks(h.task("/", { id: "a" })));
+    insertCheckbox(editor, { taskId: "x" });
+    const item = editor.state.doc.firstChild!.firstChild!;
+    expect(item.attrs.taskId).toBe("a");
+    expect(item.lastChild!.firstChild!.attrs.taskId).toBe("x");
+  });
+
   it("makes a checkbox under another's line a checkbox of its detail", () => {
     const editor = empty(h.tasks(h.task("하나", { id: "a" }, "<p>/</p>")));
     insertCheckbox(editor, { title: "하위" });

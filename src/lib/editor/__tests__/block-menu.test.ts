@@ -631,6 +631,12 @@ describe("a shortcut pressed with the slash menu open", () => {
     ["a bullet", itemsOf("ul"), { paragraph: LINE, bulletList: LINE }],
     ["a number", itemsOf("ol"), { paragraph: LINE, orderedList: LINE }],
     ["a 체크박스", boxes, { paragraph: LINE, plainCheckbox: LINE }],
+    // Code would lose the list.
+    [
+      "a bullet with a list under it",
+      `<ul><li>${p("앞")}</li><li>${p("/")}${ul(p("아래"))}</li><li>${p("뒤")}</li></ul>`,
+      { paragraph: LINE, bulletList: LINE, codeBlock: `bulletList>listItem>${LINE}` },
+    ],
     ["a line under a bullet", underItem, { paragraph: `bulletList>listItem>${LINE}` }],
     ["a quote", quote(beside(p("/"))), { paragraph: LINE, blockquote: LINE }],
     ["a heading in a quote", quote(beside("<h1>/</h1>")), { paragraph: IN_QUOTE, heading1: IN_QUOTE, blockquote: LINE }],

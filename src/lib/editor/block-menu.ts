@@ -40,6 +40,7 @@ import {
   lastOf,
   lineStart,
   moveRows,
+  partQuote,
   putCursor,
   type Row,
   rangeOf,
@@ -121,37 +122,57 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
     return;
   }
   const slash = leaveSlashMenu(editor);
-  if (!turnInto(editor, kind, slash) && slash) {
+  if (!slash) {
+    turnPicked(editor, kind);
+  } else if (!turnLine(editor, kind, slash)) {
     edit(editor, (tr) => tr.delete(slash.from, slash.to).docChanged);
   }
 }
 
-/** Says whether it changed anything. The `slash` that opened the menu, if one is open, goes in the same step of undo. */
-function turnInto(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
+function turnPicked(editor: Editor, kind: BlockKind): void {
   const { state } = editor;
-  const convert = (those: readonly Row[], to: BlockKind): boolean => {
-    if (slash) {
-      return convertWithoutSlash(editor, those[0], to, slash);
-    }
-    editor.storage.blockMenu.onConvert(those, to);
-    return true;
-  };
-  // The menu names the shortcut, which then does what the menu would: to the line alone, in a quote and a cell too.
-  if (slash && kind !== "paragraph" && canPut(state, kind)) {
-    const row = rowOfLine(state.selection.$from);
-    return actionsFor(state, [row]).kinds.has(kind) && convert([row], kind);
-  }
   const picked = pickedRows(state);
   if (picked.every(isTable)) {
-    return toggleInCell(editor, kind, slash);
+    toggleInCell(editor, kind);
+    return;
   }
   const rows = picked.length > 1 && isTrailingLine(state.doc, lastOf(picked)) ? picked.slice(0, -1) : picked;
   if (rows.length === 0) {
-    return false;
+    return;
   }
   const { kind: now, kinds } = actionsFor(state, rows);
   const into = now === kind ? "paragraph" : kind;
-  return into !== now && kinds.has(into) && convert(rows, into);
+  if (into !== now && kinds.has(into)) {
+    editor.storage.blockMenu.onConvert(rows, into);
+  }
+}
+
+/**
+ * Turns the line the slash menu is open on, and it alone, in a quote and a cell
+ * too: the menu names the shortcuts, which then do what it would. The `slash`
+ * goes in the same step of undo. Such a line is no 태스크's title, so none is
+ * lost. Says whether it changed anything.
+ */
+function turnLine(editor: Editor, kind: BlockKind, slash: Range): boolean {
+  const { state } = editor;
+  const line = rowOfLine(state.selection.$from);
+  const { kind: now, kinds } = actionsFor(state, [line]);
+  // What the block menu does to a whole quote that is turned into text.
+  const leavesQuote = kind === "blockquote" ? !canPut(state, kind) : kind === "paragraph" && now === kind;
+  const into = leavesQuote || now === kind ? "paragraph" : kind;
+  if (!kinds.has(into)) {
+    return false;
+  }
+  return edit(editor, (tr, makeTasks) => {
+    tr.delete(slash.from, slash.to);
+    const row = { pos: line.pos, node: known(tr.doc.nodeAt(line.pos), "the line") };
+    const turned = leavesQuote ? partQuote(tr, row) : row;
+    if (!turned) {
+      return false;
+    }
+    makeTasks(convertKeepingPlace(tr, [turned], into));
+    return true;
+  });
 }
 
 const isTable = ({ node }: Row): boolean => node.type.name === "table";
@@ -189,14 +210,11 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
 const unboxInto = (commands: Commands, { selection }: EditorState, kind: "bulletList" | "orderedList"): boolean =>
   rowsOfLines(selection).some(({ node }) => isPlainCheckbox(node)) && commands.command(({ tr }) => turnLines(tr, kind));
 
-/** Not when a 태스크 would be left behind, or lose its title. Says whether it changed anything. */
-function toggleInCell(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
+/** Not when a 태스크 would be left behind, or lose its title. */
+function toggleInCell(editor: Editor, kind: BlockKind): void {
   const { state } = editor;
   asOwnStep(editor, () =>
     editor.commands.command(({ commands, tr }) => {
-      if (slash) {
-        tr.delete(slash.from, slash.to);
-      }
       const isDone = CELL_EDITS[kind](commands, state);
       if (!hasSameTasks(state.doc, tr.doc)) {
         tr.setMeta("preventDispatch", true);
@@ -204,7 +222,6 @@ function toggleInCell(editor: Editor, kind: BlockKind, slash: Range | null): boo
       return isDone;
     }),
   );
-  return !editor.state.doc.eq(state.doc);
 }
 
 function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
@@ -427,14 +444,6 @@ export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockK
       tr.step(new TrashStep(task, true));
     }
     makeTasks(range);
-    return true;
-  });
-
-/** Turns the row whose line holds the `slash` into `kind`, without it. Such a line is no 태스크's title, so none is lost. */
-const convertWithoutSlash = (editor: Editor, { pos }: Row, kind: BlockKind, slash: Range): boolean =>
-  edit(editor, (tr, makeTasks) => {
-    tr.delete(slash.from, slash.to);
-    makeTasks(convertKeepingPlace(tr, [{ pos, node: known(tr.doc.nodeAt(pos), "the row") }], kind));
     return true;
   });
 

@@ -15,7 +15,7 @@ import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } 
 import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
 import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
-import { joinLists, rowOfLine, sharedKind, turnLines } from "./blocks.ts";
+import { convertKeepingPlace, kindsFor, rowOfLine, sharedKind, turnLines } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
 
 /** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
@@ -29,7 +29,7 @@ const LINE_KINDS = [
 ] as const satisfies readonly BlockKind[];
 type LineKind = (typeof LINE_KINDS)[number];
 /** The kinds the line is turned into as the block menu does (`convertRows`). */
-const TURNED_KINDS = ["plainCheckbox", ...LINE_KINDS] as const;
+const TURNED_KINDS = ["plainCheckbox", ...LINE_KINDS, "codeBlock"] as const;
 type TurnedKind = (typeof TURNED_KINDS)[number];
 
 export type SlashBlock =
@@ -195,7 +195,8 @@ export function canPut({ doc, schema, selection }: EditorState, block: SlashBloc
   if (block === "blockquote" && isIn($pos, "blockquote")) {
     return false;
   }
-  return sharedKind(doc, [rowOfLine($pos)]) !== block;
+  const line = [rowOfLine($pos)];
+  return sharedKind(doc, line) !== block && kindsFor(doc, line).has(block);
 }
 
 const isTurnedInto = (block: SlashBlock): block is TurnedKind => TURNED_KINDS.some((kind) => kind === block);
@@ -373,9 +374,6 @@ export function insertSimpleBlock(
     return;
   }
   switch (block) {
-    case "codeBlock":
-      chain.setCodeBlock().run();
-      return;
     case "table":
       chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
       return;
@@ -400,31 +398,27 @@ function putDivider(tr: Transaction): boolean {
 }
 
 /**
- * Turn the empty line the cursor is on into a checkbox. With `taskId` it is a
- * copy of that 태스크, holding only the id the way a stored 노트 does
- * (ADR-0014) until the 태스크 is looked up and shown; with `title` it is a
- * new checkbox, which becomes a 태스크 once it has a title (ADR-0012). Where a
- * checkbox list cannot stand in place of the line, it goes right after it.
- * The cursor ends at the end of the checkbox's line.
+ * Turn the empty line the cursor is on into a checkbox, as the block menu does.
+ * With `taskId` it is a copy of that 태스크, holding only the id the way a
+ * stored 노트 does (ADR-0014) until the 태스크 is looked up and shown; with
+ * `title` it is a new checkbox, which becomes a 태스크 once it has a title
+ * (ADR-0012). A line that holds something by now, or is a 태스크's title, stays,
+ * with the checkbox after it. The cursor ends at the end of the checkbox's line.
  */
 export function insertCheckbox(editor: Editor, task: { title: string } | { taskId: string }): void {
-  const { state } = editor;
-  const { schema } = state;
-  const title = "title" in task ? task.title : "";
-  const line = schema.nodes.paragraph.create(null, title ? schema.text(title) : null);
-  const list = schema.nodes.taskList.create(null, [
-    schema.nodes.taskItem.create({ taskId: "taskId" in task ? task.taskId : null }, line),
-  ]);
-  const $at = state.selection.$from;
-  const holder = $at.node(-1);
-  const index = $at.index(-1);
-  const replace = $at.parent.content.size === 0 && holder.canReplaceWith(index, index + 1, list.type);
-  const start = replace ? $at.before() : $at.after();
-  const tr = replace ? state.tr.replaceWith(start, $at.after(), list) : state.tr.insert(start, list);
-  // Into the list, the item and its line, then past the title.
-  tr.setSelection(TextSelection.create(tr.doc, start + 3 + line.content.size));
-  // Next to a checkbox list, it joins that list rather than starting another.
-  joinLists(tr, [start + list.nodeSize, start]);
+  const { tr, schema } = editor.state;
+  const { $from } = tr.selection;
+  if ($from.parent.content.size > 0 || isTaskTitle($from)) {
+    const after = $from.after();
+    tr.insert(after, schema.nodes.paragraph.create());
+    tr.setSelection(TextSelection.create(tr.doc, after + 1));
+  }
+  const { from } = convertKeepingPlace(tr, [rowOfLine(tr.selection.$from)], "task");
+  if ("taskId" in task) {
+    tr.setNodeMarkup(from, undefined, { taskId: task.taskId });
+  } else if (task.title) {
+    tr.insert(tr.selection.from, schema.text(task.title));
+  }
   editor.view.dispatch(tr.scrollIntoView());
   editor.view.focus();
 }

@@ -543,6 +543,24 @@ export function convertKeepingPlace(tr: Transaction, rows: readonly Row[], kind:
   return range;
 }
 
+/** Parts the quote a row stands in, around it. Returns the quote of that row alone, or null when it stands in none itself. */
+export function partQuote(tr: Transaction, row: Row): Row | null {
+  if (holderOf(tr.doc, row)?.node.type.name !== "blockquote") {
+    return null;
+  }
+  const end = openAt(tr, outerEnd(tr.doc, row));
+  if (tr.doc.resolve(end).nodeAfter) {
+    tr.split(end);
+  }
+  const start = openAt(tr, gapBefore(tr.doc, row));
+  const isFirst = !tr.doc.resolve(start).nodeBefore;
+  if (!isFirst) {
+    tr.split(start);
+  }
+  const pos = isFirst ? start - 1 : start + 1;
+  return { pos, node: known(tr.doc.nodeAt(pos), "the quote of the row") };
+}
+
 /** Turns the line the cursor is on into `kind`, or the items when several are picked. */
 export function turnLines(tr: Transaction, kind: BlockKind): true {
   convertKeepingPlace(tr, rowsOfLines(tr.selection), kind);
