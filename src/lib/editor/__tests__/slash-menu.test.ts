@@ -213,6 +213,36 @@ describe("the basic blocks", () => {
     expect(shape(editor)).toBe("p:위 p:/x| p:아래");
   });
 
+  it.each([
+    ["the body", "<p>위</p><p>/x</p><p>아래</p>", "p:위 bulletList(listItem(p:|)) p:아래"],
+    ["a quote", "<blockquote><p>가</p><p>/x</p><p>나</p></blockquote>", "blockquote(p:가 bulletList(listItem(p:|)) p:나)"],
+    [
+      "a 태스크's detail",
+      h.tasks(h.task("하나", { id: "a" }, "<p>/x</p><p>나</p>")),
+      "taskList(taskItem(p:하나 bulletList(listItem(p:|)) p:나))",
+    ],
+    [
+      "a second line of a bullet",
+      "<ul><li><p>가</p><p>/x</p></li></ul>",
+      "bulletList(listItem(p:가 bulletList(listItem(p:|))))",
+    ],
+    ["a bullet", "<ul><li><p>가</p></li><li><p>/x</p></li></ul>", "bulletList(listItem(p:가) listItem(p:|))"],
+    [
+      "a table's cell",
+      "<table><tr><td><p>/x</p></td><td><p>나</p></td></tr></table>",
+      "table(tableRow(tableCell(bulletList(listItem(p:|))) tableCell(p:나)))",
+    ],
+    [
+      "a quote in a cell",
+      "<table><tr><td><blockquote><p>/x</p></blockquote></td></tr></table>",
+      "table(tableRow(tableCell(blockquote(bulletList(listItem(p:|))))))",
+    ],
+  ])("puts a 체크박스 in place of the line in %s", (_, html, made) => {
+    const editor = put(html, "plainCheckbox");
+    expect(shape(editor).replace(/ p:$/u, "")).toBe(made);
+    expect(editor.state.selection.$from.node(-1).attrs.checked).toBe(false);
+  });
+
   it("uses the empty line that is there after a rule", () => {
     expect(shape(put("<p>/x</p><p></p>", "divider"))).toBe("horizontalRule p:|");
     expect(shape(put("<p>/x</p>", "divider"))).toBe("horizontalRule p:|");
@@ -259,7 +289,14 @@ describe("the basic blocks", () => {
     ["a number", "<ol><li><p>/x</p></li></ol>", ["orderedList", "divider"]],
     ["a quote", "<blockquote><p>/x</p></blockquote>", ["blockquote"]],
     ["a bullet in a quote", "<blockquote><ul><li><p>/x</p></li></ul></blockquote>", ["bulletList", "blockquote", "divider"]],
-    ["a table's cell", "<table><tr><td><p>/x</p></td></tr></table>", []],
+    ["a 체크박스", '<ul><li data-check="true"><p>/x</p></li></ul>', ["plainCheckbox", "divider"]],
+    ["a table's cell", "<table><tr><td><p>/x</p></td></tr></table>", ["table"]],
+    ["a table's heading", "<table><tr><th><p>/x</p></th></tr></table>", ["table"]],
+    [
+      "a quote in a table's cell",
+      "<table><tr><td><blockquote><p>/x</p></blockquote></td></tr></table>",
+      ["table", "blockquote"],
+    ],
     ["a 태스크's detail", h.tasks(h.task("하나", { id: "a" }, "<p>/x</p>")), []],
   ])("leaves out of the menu what changes nothing or cannot stand on %s", (_, html, left) => {
     const { state } = at(html, "/x");

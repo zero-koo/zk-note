@@ -228,7 +228,7 @@ test("표의 칸에서도 만들고, 태스크는 잃지 않는다", async ({ ne
   await page.keyboard.press("Enter");
   const cell = body(page).locator("th").first();
   // The slash menu names these keys here too.
-  await page.keyboard.type("/체크");
+  await page.keyboard.type("/");
   await expect(page.getByRole("option", { name: "체크박스" })).toBeVisible();
   await page.keyboard.press("Control+KeyC");
   await page.keyboard.type("컵");

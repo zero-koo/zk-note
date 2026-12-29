@@ -17,9 +17,8 @@ import { initials, keystrokes, normalize } from "../hangul.ts";
 import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
 import { convertRows, joinLists, putCursor, rowOfLine, sharedKind } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
-import { makePlainCheckbox } from "./plain-checkbox.ts";
 
-/** The kinds the line is turned into as the block menu does (`convertRows`). */
+/** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
 const LINE_KINDS = [
   "heading1",
   "heading2",
@@ -29,6 +28,9 @@ const LINE_KINDS = [
   "blockquote",
 ] as const satisfies readonly BlockKind[];
 type LineKind = (typeof LINE_KINDS)[number];
+/** The kinds the line is turned into as the block menu does (`convertRows`). */
+const TURNED_KINDS = ["plainCheckbox", ...LINE_KINDS] as const;
+type TurnedKind = (typeof TURNED_KINDS)[number];
 
 export type SlashBlock =
   | "task"
@@ -177,27 +179,30 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
   return !isTaskTitle($from);
 }
 
-/** Whether `block` can go on the line the cursor is on. One of LINE_KINDS that the line is already would change nothing. */
+/** Whether `block` can go on the line the cursor is on, and would change it. */
 export function canPut({ doc, schema, selection }: EditorState, block: SlashBlock): boolean {
   const { $from: $pos } = selection;
   if (block === "divider") {
     const index = $pos.index(-1);
     return $pos.node(-1).canReplaceWith(index, index + 1, schema.nodes.horizontalRule);
   }
-  if (!isLineKind(block)) {
+  if (block === "table") {
+    return !isIn($pos, "table");
+  }
+  if (!isTurnedInto(block)) {
     return true;
   }
-  if (block === "blockquote" && isInQuote($pos)) {
+  if (block === "blockquote" && isIn($pos, "blockquote")) {
     return false;
   }
   return sharedKind(doc, [rowOfLine($pos)]) !== block;
 }
 
-const isLineKind = (block: SlashBlock): block is LineKind => LINE_KINDS.some((kind) => kind === block);
+const isTurnedInto = (block: SlashBlock): block is TurnedKind => TURNED_KINDS.some((kind) => kind === block);
 
-function isInQuote($pos: ResolvedPos): boolean {
+function isIn($pos: ResolvedPos, name: "blockquote" | "table"): boolean {
   for (let { depth } = $pos; depth > 0; depth--) {
-    if ($pos.node(depth).type.name === "blockquote") {
+    if ($pos.node(depth).type.name === name) {
       return true;
     }
   }
@@ -239,6 +244,23 @@ export function closeSlashMenu({ view }: Editor): void {
   if (SLASH_MENU_KEY.getState(view.state)?.active) {
     exitSuggestion(view, SLASH_MENU_KEY);
   }
+}
+
+/**
+ * Closes the menu, with the "/" that opened it taken out. What is typed after
+ * that may be text, such as a path, and all of it stays, whether the menu
+ * finds anything by it or not. Says whether a menu was open with nothing
+ * typed to search it.
+ */
+export function leaveSlashMenu(editor: Editor): boolean {
+  const typed = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
+  const isSlashAlone = typed?.active === true && typed.range.to - typed.range.from === "/".length;
+  const isBare = isSlashAlone || openedAt(editor.state) !== null;
+  if (isSlashAlone) {
+    editor.commands.deleteRange(typed.range);
+  }
+  closeSlashMenu(editor);
+  return isBare;
 }
 
 /** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
@@ -322,7 +344,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
         allowSpaces: true,
         allow: ({ state, range }) => {
           const query = state.doc.textBetween(range.from, range.to).slice(1);
-          // A sentence that begins with "/" is text: a shortcut would take out what is searched for.
+          // A sentence that begins with "/" is text.
           return slashAllowed(state, range) && !(query.includes(" ") && offered(state, query).length === 0);
         },
         items: ({ editor, query }) => offered(editor.view.state, query),
@@ -339,7 +361,7 @@ export function insertSimpleBlock(
   block: Exclude<SlashBlock, "task" | "dailyLink" | "newNote" | "attachment" | "emoji">,
 ): void {
   const chain = editor.chain().focus().deleteRange(range);
-  if (block === "divider" || isLineKind(block)) {
+  if (block === "divider" || isTurnedInto(block)) {
     chain
       .command(({ tr }) => {
         closeHistory(tr);
@@ -351,12 +373,6 @@ export function insertSimpleBlock(
     return;
   }
   switch (block) {
-    case "plainCheckbox":
-      chain
-        .setParagraph()
-        .command(({ tr }) => makePlainCheckbox(tr))
-        .run();
-      return;
     case "codeBlock":
       chain.setCodeBlock().run();
       return;
@@ -370,7 +386,7 @@ export function insertSimpleBlock(
   }
 }
 
-function turnLineInto(tr: Transaction, kind: LineKind): boolean {
+function turnLineInto(tr: Transaction, kind: TurnedKind): boolean {
   putCursor(tr, convertRows(tr, [rowOfLine(tr.selection.$from)], kind).from);
   return true;
 }

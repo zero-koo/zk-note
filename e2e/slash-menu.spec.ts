@@ -95,6 +95,73 @@ test.describe("마우스와 키보드로", () => {
     await expect(body(page).locator("h1")).toHaveText("/usr/local bin 정리");
   });
 
+  test("/ 로 시작하는 한 낱말은 전환 단축키를 눌러도 남고, 메뉴를 연 / 만 지워진다", async ({ page }) => {
+    await page.keyboard.type("/usr");
+    await page.keyboard.press("ControlOrMeta+Alt+Digit1");
+    await expect(body(page).locator("h1")).toHaveText("/usr");
+    // A list goes by this too, but nothing says it is not what was meant to be written.
+    await page.keyboard.type("\n/list");
+    await expect(options(page).filter({ hasText: "글머리 목록" })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Shift+Digit8");
+    await expect(menu(page)).toHaveCount(0);
+    await expect(body(page).locator("li")).toHaveText("/list");
+    await page.keyboard.type(" 화면\n/");
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Alt+Digit2");
+    await expect(menu(page)).toHaveCount(0);
+    await page.keyboard.type("끝");
+    await expect(body(page).locator("li")).toHaveText("/list 화면");
+    await expect(body(page).locator("h2")).toHaveText("끝");
+  });
+
+  test("체크박스는 인용과 태스크 상세에서도 고른 그 줄에 생긴다", async ({ page }) => {
+    await page.keyboard.type("> 가\n나");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await insert(page, "체크", "체크박스");
+    await page.keyboard.type("컵");
+    await expect(body(page).locator("blockquote > *")).toHaveText(["가", "컵", "나"]);
+    await expect(body(page).locator("blockquote > ul > li[data-check]")).toHaveText("컵");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await page.keyboard.type("\n/");
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Shift+Digit0");
+    await page.keyboard.type("빵");
+    await expect(body(page).locator("blockquote > *")).toHaveText(["가", "컵", "나", "빵"]);
+    await expect(body(page).locator("blockquote li[data-check]")).toHaveText(["컵", "빵"]);
+
+    await openNewNote(page);
+    await body(page).click();
+    await page.keyboard.type("[ ] 장보기");
+    const task = body(page).locator("li[data-task-id]");
+    await task.hover();
+    await task.getByRole("button", { name: "상세 쓰기" }).click();
+    await insert(page, "체크", "체크박스");
+    await page.keyboard.type("우유");
+    await expect(task.locator("li[data-check]")).toHaveText("우유");
+    await task.getByText("우유", { exact: true }).hover();
+    await page.getByRole("button", { name: "블록 넣기", exact: true }).click();
+    await options(page).filter({ hasText: "체크박스" }).click();
+    await page.keyboard.type("빵");
+    await expect(task.locator("li[data-check]")).toHaveText(["우유", "빵"]);
+    await expect(body(page).locator("li[data-check]")).toHaveCount(2);
+  });
+
+  test("표의 칸에서는 표가 나오지 않는다", async ({ page }) => {
+    await insert(page, "표", "표");
+    await expect(body(page).locator("table")).toHaveCount(1);
+    await page.keyboard.type("/");
+    await expect(options(page).filter({ hasText: "체크박스" })).toBeVisible();
+    await expect(options(page).filter({ hasText: /^표/u })).toHaveCount(0);
+    await page.keyboard.type("표");
+    await expect(menu(page)).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(body(page).locator("table")).toHaveCount(1);
+    await expect(body(page).locator("th").first().locator("p")).toHaveText(["/표", ""]);
+  });
+
   test("+ 로 연 메뉴에서 골라도 이어 쓸 자리에 커서가 있고, 되돌리면 빈 줄이 된다", async ({ page }) => {
     await page.keyboard.type("가\n나");
     await body(page).getByText("가", { exact: true }).hover();

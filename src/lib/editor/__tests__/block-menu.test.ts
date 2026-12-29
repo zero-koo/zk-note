@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TrashedTask } from "~/lib/drafts/edits.ts";
 import type { Id } from "../../../../convex/_generated/dataModel.js";
 import type { DocNode } from "../../../../convex/noteDoc.ts";
+import { noop } from "../../noop.ts";
 import { keysOf } from "../../shortcuts.ts";
 import { adoptDoc } from "../adopt-doc.ts";
 import {
@@ -21,9 +22,10 @@ import {
   setTarget,
   targetRows,
 } from "../block-menu.ts";
-import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowsIn } from "../blocks.ts";
+import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowOfLine, rowsIn } from "../blocks.ts";
 import { noteExtensions } from "../extensions.ts";
 import { BLOCK_KINDS, type BlockKind } from "../kinds.ts";
+import { closeSlashMenu, openSlashMenu, SLASH_MENU_KEY, SlashMenuExtension } from "../slash-menu.ts";
 import { openEditor } from "./editor.ts";
 import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
@@ -530,32 +532,122 @@ describe("the blocks the menu is for", () => {
   });
 });
 
-describe("a shortcut in a table's cell", () => {
-  /** Where the line that says `text` ends. */
-  const endOf = ({ state: { doc } }: Editor, text: string): number => {
-    let end = 0;
-    doc.descendants((node, pos) => {
-      if (node.isTextblock && node.textContent === text) {
-        end = pos + 1 + node.content.size;
-      }
+/** Where the line that says `text` ends. */
+const endOf = ({ state: { doc } }: Editor, text: string): number => {
+  let end = 0;
+  doc.descendants((node, pos) => {
+    if (node.isTextblock && node.textContent === text) {
+      end = pos + 1 + node.content.size;
+    }
+  });
+  return end;
+};
+function press(editor: Editor, kind: BlockKind): void {
+  const [key, ...held] = keysOf(kind)[0].split("-").reverse();
+  editor.view.dom.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key,
+      code: /\d/u.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`,
+      keyCode: key.toUpperCase().charCodeAt(0),
+      ctrlKey: true,
+      altKey: held.includes("Alt"),
+      shiftKey: held.includes("Shift"),
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+describe("a shortcut pressed with the slash menu open", () => {
+  const onKeyDown = () => false;
+  /** With the cursor at the end of the line that says `text`, and the menu open there. */
+  function openMenu(content: string, text: string) {
+    const editor = openEditor({
+      element: document.body.appendChild(document.createElement("div")),
+      extensions: [
+        ...noteExtensions(),
+        BlockMenu,
+        SlashMenuExtension.configure({ render: () => ({ onStart: noop, onUpdate: noop, onExit: noop, onKeyDown }) }),
+      ],
+      content: `${content}<p></p>`,
     });
-    return end;
-  };
-  function press(editor: Editor, kind: BlockKind): void {
-    const [key, ...held] = keysOf(kind)[0].split("-").reverse();
-    editor.view.dom.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key,
-        code: /\d/u.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`,
-        keyCode: key.toUpperCase().charCodeAt(0),
-        ctrlKey: true,
-        altKey: held.includes("Alt"),
-        shiftKey: held.includes("Shift"),
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
+    editor.storage.blockMenu.onConvert = (picked, kind) => convertBlocks(editor, picked, kind, []);
+    editor.commands.setTextSelection(endOf(editor, text));
+    expect(SLASH_MENU_KEY.getState(editor.state).active).toBe(true);
+    return editor;
   }
+
+  const places: [string, (line: string) => string][] = [
+    ["the body", (line) => line],
+    ["a 태스크's detail", (line) => tasks(task("장보기", { id: "t1" }, line))],
+    ["a quote", (line) => `<blockquote>${line}</blockquote>`],
+    ["a table's cell", (line) => `<table><tr><td>${line}</td></tr></table>`],
+  ];
+  describe.each(places)("in %s", (_, holding) => {
+    // The menu finds nothing for the first, and a list for the second, which may be what was meant to be written all the same.
+    it.each(BLOCK_KINDS.flatMap((kind) => ["/usr", "/list"].map((text) => [kind, text] as const)))(
+      "%s turns the line into it as with no menu open, and keeps %s",
+      (kind, text) => {
+        const editor = openMenu(holding(p(text)), text);
+        const before = editor.state.doc;
+        const closed = openMenu(holding(p(text)), text);
+        closeSlashMenu(closed);
+        press(closed, kind);
+        press(editor, kind);
+        expect(editor.getJSON()).toEqual(closed.getJSON());
+        expect(editor.state.doc.textContent).toBe(before.textContent);
+        expect(kind === "paragraph" || !editor.state.doc.eq(before)).toBe(true);
+        expect(SLASH_MENU_KEY.getState(editor.state).active).toBe(false);
+      },
+    );
+  });
+
+  const beside = (line: string) => p("앞") + line + p("뒤");
+  it.each(
+    places.flatMap(([where, holding]) =>
+      (["task", "plainCheckbox", "heading1", "codeBlock"] as const).map((kind) => [kind, where, holding] as const),
+    ),
+  )("%s turns the line alone into it in %s, as the menu does", (kind, _, holding) => {
+    const editor = openMenu(holding(beside(p("/"))), "/");
+    const expected = open(holding(beside(p("여기"))));
+    const at = endOf(expected, "여기");
+    expected.commands.setTextSelection({ from: at - 2, to: at });
+    expected.commands.deleteSelection();
+    convertBlocks(expected, [rowOfLine(expected.state.selection.$from)], kind, []);
+    press(editor, kind);
+    expect(editor.getJSON()).toEqual(expected.getJSON());
+    expect(editor.state.doc.textContent).toContain("앞뒤");
+  });
+
+  it.each(["heading1", "plainCheckbox"] as const)("%s does so in the menu opened without a slash", (kind) => {
+    const editor = openMenu(`<blockquote>${beside(p("/"))}</blockquote>`, "/");
+    editor.commands.deleteRange({ from: editor.state.selection.from - 1, to: editor.state.selection.from });
+    openSlashMenu(editor);
+    press(editor, kind);
+    const quote = editor.state.doc.firstChild!;
+    expect(quote.type.name).toBe("blockquote");
+    expect(quote.children.map(({ type }) => type.name)).toEqual([
+      "paragraph",
+      kind === "heading1" ? "heading" : "bulletList",
+      "paragraph",
+    ]);
+  });
+
+  it("takes out the slash alone that opened it", () => {
+    const editor = openMenu(p("/"), "/");
+    press(editor, "heading1");
+    expect(outline(editor)).toEqual(["# "]);
+  });
+
+  it("keeps a slash whose menu was closed", () => {
+    const editor = openMenu(p("/"), "/");
+    closeSlashMenu(editor);
+    press(editor, "heading1");
+    expect(outline(editor)).toEqual(["# /"]);
+  });
+});
+
+describe("a shortcut in a table's cell", () => {
   const openCell = (content: string) => open(`<table><tr><td>${content}</td></tr></table>`);
   /** The titles of the 태스크, each after those of what it is under. */
   const titles = (editor: Editor): string[] => {
@@ -609,5 +701,15 @@ describe("a shortcut in a table's cell", () => {
     const cell = editor.state.doc.firstChild!.firstChild!.firstChild!;
     expect(cell.firstChild!.type.name).toBe(type);
     expect(cell.textContent).toBe("글");
+  });
+
+  it("makes a 체크박스 of a line in a quote, in the quote", () => {
+    const editor = openCell(`<blockquote>${p("앞")}${p("글")}</blockquote>`);
+    editor.commands.setTextSelection(endOf(editor, "글"));
+    press(editor, "plainCheckbox");
+    const cell = editor.state.doc.firstChild!.firstChild!.firstChild!;
+    expect(cell.children.map(({ type }) => type.name)).toEqual(["blockquote"]);
+    expect(cell.firstChild!.children.map(({ type }) => type.name)).toEqual(["paragraph", "bulletList"]);
+    expect(cell.firstChild!.lastChild!.firstChild!.attrs.checked).toBe(false);
   });
 });
