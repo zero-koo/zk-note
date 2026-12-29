@@ -11,7 +11,7 @@
  * step of the same transaction, one that changes no text (`TrashStep`).
  */
 
-import { type Editor, Extension } from "@tiptap/core";
+import { type Editor, Extension, type Range } from "@tiptap/core";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -25,7 +25,7 @@ import { isPressed, keymapFor } from "../shortcuts.ts";
 import {
   type BlockRange,
   canMove,
-  convertRows,
+  convertKeepingPlace,
   deleteRows,
   duplicateRows,
   gapAfter,
@@ -45,9 +45,12 @@ import {
   rangeOf,
   rowOfLine,
   rowsBetween,
+  rowsOfLines,
   sharedKind,
+  turnLines,
 } from "./blocks.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
+import { asOwnStep } from "./own-step.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
 import { canPut, isTaskTitle, leaveSlashMenu, openSlashMenu, slashAllowed } from "./slash-menu.ts";
 import { isInFrozen, isReady } from "./task-status.ts";
@@ -117,30 +120,38 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
   if (!editor.isEditable) {
     return;
   }
-  const isInMenu = leaveSlashMenu(editor);
+  const slash = leaveSlashMenu(editor);
+  if (!turnInto(editor, kind, slash) && slash) {
+    edit(editor, (tr) => tr.delete(slash.from, slash.to).docChanged);
+  }
+}
+
+/** Says whether it changed anything. The `slash` that opened the menu, if one is open, goes in the same step of undo. */
+function turnInto(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
   const { state } = editor;
-  // The menu names the shortcut, which then does what the menu would: to the line alone, in a quote and a cell too.
-  if (isInMenu && kind !== "paragraph" && canPut(state, kind)) {
-    const row = rowOfLine(state.selection.$from);
-    if (actionsFor(state, [row]).kinds.has(kind)) {
-      editor.storage.blockMenu.onConvert([row], kind);
+  const convert = (those: readonly Row[], to: BlockKind): boolean => {
+    if (slash) {
+      return convertWithoutSlash(editor, those[0], to, slash);
     }
-    return;
+    editor.storage.blockMenu.onConvert(those, to);
+    return true;
+  };
+  // The menu names the shortcut, which then does what the menu would: to the line alone, in a quote and a cell too.
+  if (slash && kind !== "paragraph" && canPut(state, kind)) {
+    const row = rowOfLine(state.selection.$from);
+    return actionsFor(state, [row]).kinds.has(kind) && convert([row], kind);
   }
   const picked = pickedRows(state);
   if (picked.every(isTable)) {
-    toggleInCell(editor, kind);
-    return;
+    return toggleInCell(editor, kind, slash);
   }
   const rows = picked.length > 1 && isTrailingLine(state.doc, lastOf(picked)) ? picked.slice(0, -1) : picked;
   if (rows.length === 0) {
-    return;
+    return false;
   }
   const { kind: now, kinds } = actionsFor(state, rows);
   const into = now === kind ? "paragraph" : kind;
-  if (into !== now && kinds.has(into)) {
-    editor.storage.blockMenu.onConvert(rows, into);
-  }
+  return into !== now && kinds.has(into) && convert(rows, into);
 }
 
 const isTable = ({ node }: Row): boolean => node.type.name === "table";
@@ -152,8 +163,8 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   heading1: (commands) => commands.toggleHeading({ level: 1 }),
   heading2: (commands) => commands.toggleHeading({ level: 2 }),
   heading3: (commands) => commands.toggleHeading({ level: 3 }),
-  bulletList: (commands) => commands.toggleBulletList(),
-  orderedList: (commands) => commands.toggleOrderedList(),
+  bulletList: (commands, state) => unboxInto(commands, state, "bulletList") || commands.toggleBulletList(),
+  orderedList: (commands, state) => unboxInto(commands, state, "orderedList") || commands.toggleOrderedList(),
   // A 태스크 under another would come out from under it.
   task: (commands, { selection: { $from } }) =>
     !(isTaskTitle($from) && $from.node(-1).attrs.taskId !== null) && commands.toggleTaskList(),
@@ -174,16 +185,26 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
   codeBlock: (commands, { selection: { $from } }) => !isTaskTitle($from) && commands.toggleCodeBlock(),
 };
 
-/** Not when a 태스크 would be left behind, or lose its title. */
-function toggleInCell(editor: Editor, kind: BlockKind): void {
+/** Makes 체크박스 items of a list, whose own command would keep the box or take the line out. False when none is picked. */
+const unboxInto = (commands: Commands, { selection }: EditorState, kind: "bulletList" | "orderedList"): boolean =>
+  rowsOfLines(selection).some(({ node }) => isPlainCheckbox(node)) && commands.command(({ tr }) => turnLines(tr, kind));
+
+/** Not when a 태스크 would be left behind, or lose its title. Says whether it changed anything. */
+function toggleInCell(editor: Editor, kind: BlockKind, slash: Range | null): boolean {
   const { state } = editor;
-  editor.commands.command(({ commands, tr }) => {
-    const isDone = CELL_EDITS[kind](commands, state);
-    if (!hasSameTasks(state.doc, tr.doc)) {
-      tr.setMeta("preventDispatch", true);
-    }
-    return isDone;
-  });
+  asOwnStep(editor, () =>
+    editor.commands.command(({ commands, tr }) => {
+      if (slash) {
+        tr.delete(slash.from, slash.to);
+      }
+      const isDone = CELL_EDITS[kind](commands, state);
+      if (!hasSameTasks(state.doc, tr.doc)) {
+        tr.setMeta("preventDispatch", true);
+      }
+      return isDone;
+    }),
+  );
+  return !editor.state.doc.eq(state.doc);
 }
 
 function hasSameTasks(before: ProseMirrorNode, after: ProseMirrorNode): boolean {
@@ -398,58 +419,22 @@ export const moveBlocksTo = (editor: Editor, rows: readonly Row[], gap: number):
     return true;
   });
 
-/** How much is written from `from` to `pos`, a line's end counting as one. It stays the same when the blocks change kind. */
-function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number {
-  let count = 0;
-  if (pos > from) {
-    doc.nodesBetween(from, pos, (node, at) => {
-      if (!node.isTextblock) {
-        return true;
-      }
-      const { size } = node.content;
-      count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
-      return false;
-    });
-  }
-  return count;
-}
-
-/** The place in `range` that has `count` written before it, or the end of its last line. */
-function placeAfter(doc: ProseMirrorNode, { from, to }: BlockRange, count: number): number {
-  let place = from;
-  let left = count;
-  doc.nodesBetween(from, to, (node, at) => {
-    if (!node.isTextblock) {
-      return true;
-    }
-    if (left >= 0) {
-      place = at + 1 + Math.min(left, node.content.size);
-    }
-    left -= node.content.size + 1;
-    return false;
-  });
-  return place;
-}
-
 /** @param lost  The 태스크 of the checkboxes among the rows that become something else. */
 export const convertBlocks = (editor: Editor, rows: readonly Row[], kind: BlockKind, lost: readonly TrashedTask[]): boolean =>
   edit(editor, (tr, makeTasks) => {
-    const { from, to, anchor, head } = tr.selection;
-    const offset = head - lineStart(tr.doc, rows[0].pos);
-    const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > lastOf(rows).pos;
-    const picked = [anchor, head].map((pos) => writtenBefore(tr.doc, rows[0].pos, pos));
-    const range = convertRows(tr, rows, kind);
-    // What was picked over several lines stays picked, for the next change to be to them all as well.
-    if (rows.length > 1 && isPicked) {
-      const [$anchor, $head] = picked.map((count) => tr.doc.resolve(placeAfter(tr.doc, range, count)));
-      tr.setSelection(TextSelection.between($anchor, $head));
-    } else {
-      putCursor(tr, range.from, offset);
-    }
+    const range = convertKeepingPlace(tr, rows, kind);
     for (const task of lost) {
       tr.step(new TrashStep(task, true));
     }
     makeTasks(range);
+    return true;
+  });
+
+/** Turns the row whose line holds the `slash` into `kind`, without it. Such a line is no 태스크's title, so none is lost. */
+const convertWithoutSlash = (editor: Editor, { pos }: Row, kind: BlockKind, slash: Range): boolean =>
+  edit(editor, (tr, makeTasks) => {
+    tr.delete(slash.from, slash.to);
+    makeTasks(convertKeepingPlace(tr, [{ pos, node: known(tr.doc.nodeAt(pos), "the row") }], kind));
     return true;
   });
 

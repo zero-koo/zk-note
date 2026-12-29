@@ -633,6 +633,33 @@ describe("a shortcut pressed with the slash menu open", () => {
     ]);
   });
 
+  const undoPlaces: [string, (line: string) => string][] = [
+    ...places,
+    ["a list", (line) => `<ul><li>${p("앞")}</li><li>${line}</li><li>${p("뒤")}</li></ul>`],
+    ["a list in a cell", (line) => `<table><tr><td><ol><li>${p("앞")}</li><li>${line}</li></ol></td></tr></table>`],
+  ];
+  it.each(undoPlaces.flatMap(([where, holding]) => BLOCK_KINDS.map((kind) => [kind, where, holding] as const)))(
+    "%s in %s is undone at once, back to the slash just typed",
+    (kind, _, holding) => {
+      const editor = openMenu(holding(p("/")), "/");
+      const { from } = editor.state.selection;
+      editor.view.dispatch(editor.state.tr.delete(from - 1, from));
+      editor.view.dispatch(editor.state.tr.insertText("/"));
+      const before = editor.state.doc;
+      const plain = openMenu(holding(p("/")), "/");
+      plain.commands.deleteRange({ from: from - 1, to: from });
+      openSlashMenu(plain);
+      press(plain, kind);
+      press(editor, kind);
+      const after = plain.getJSON();
+      expect(editor.getJSON()).toEqual(after);
+      editor.commands.undo();
+      expect(editor.getJSON()).toEqual(before.toJSON());
+      editor.commands.redo();
+      expect(editor.getJSON()).toEqual(after);
+    },
+  );
+
   it("takes out the slash alone that opened it", () => {
     const editor = openMenu(p("/"), "/");
     press(editor, "heading1");
@@ -711,5 +738,47 @@ describe("a shortcut in a table's cell", () => {
     expect(cell.children.map(({ type }) => type.name)).toEqual(["blockquote"]);
     expect(cell.firstChild!.children.map(({ type }) => type.name)).toEqual(["paragraph", "bulletList"]);
     expect(cell.firstChild!.lastChild!.firstChild!.attrs.checked).toBe(false);
+  });
+
+  const cellOf = (editor: Editor) => editor.state.doc.firstChild!.firstChild!.firstChild!;
+  const NUMBERS = `<ol start="3">${["가", "나", "다"].map((text) => `<li>${p(text)}${p(`${text} 아래`)}</li>`).join("")}</ol>`;
+  it.each(["가", "나", "다"])("makes the 체크박스 the menu would of %s in a list of numbers", (text) => {
+    const editor = openCell(NUMBERS);
+    editor.commands.setTextSelection(endOf(editor, text));
+    press(editor, "plainCheckbox");
+    const expected = open(NUMBERS);
+    convertBlocks(expected, rows(expected, text), "plainCheckbox", []);
+    expect(cellOf(editor).children.map((node) => node.toJSON())).toEqual(
+      expected.state.doc.children.slice(0, cellOf(editor).childCount).map((node) => node.toJSON()),
+    );
+    expect(editor.state.selection.$from.parent.textContent).toBe(text);
+    expect(editor.state.selection.$from.parentOffset).toBe(text.length);
+  });
+
+  it.each(["bulletList", "orderedList"] as const)("%s leaves no box on what was a 체크박스", (kind) => {
+    const editor = openCell(box("글", true));
+    editor.commands.setTextSelection(endOf(editor, "글"));
+    press(editor, kind);
+    expect(cellOf(editor).children.map(({ type }) => type.name)).toEqual([kind]);
+    expect(cellOf(editor).firstChild!.firstChild!.attrs.checked).toBeNull();
+  });
+
+  it.each<[BlockKind, string, boolean | null]>([
+    ["bulletList", ul(...["가", "나", "다"].map(p)).replaceAll("<li>", '<li data-check="true">'), null],
+    ["orderedList", ul(...["가", "나", "다"].map(p)).replaceAll("<li>", '<li data-check="true">'), null],
+    ["orderedList", ul(...["가", "나", "다"].map(p)).replace(/<li>(?!.*<li>)/u, '<li data-check="true">'), null],
+    ["plainCheckbox", ol(...["가", "나", "다"].map(p)), false],
+  ])("%s turns all the items picked into it, and they stay picked", (kind, list, checked) => {
+    const editor = openCell(list);
+    editor.commands.setTextSelection({ from: endOf(editor, "가"), to: endOf(editor, "다") });
+    press(editor, kind);
+    const [made, ...others] = cellOf(editor).children;
+    expect(others).toEqual([]);
+    expect(made.type.name).toBe(kind === "orderedList" ? "orderedList" : "bulletList");
+    expect(made.children.map(({ textContent, attrs }) => [textContent, attrs.checked])).toEqual(
+      ["가", "나", "다"].map((text) => [text, checked]),
+    );
+    const { from, to } = editor.state.selection;
+    expect([from, to]).toEqual([endOf(editor, "가"), endOf(editor, "다")]);
   });
 });

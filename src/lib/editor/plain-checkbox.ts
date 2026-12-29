@@ -14,7 +14,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import type { NodeView } from "@tiptap/pm/view";
-import { isPlainCheckbox, joinLists } from "./blocks.ts";
+import { isPlainCheckbox, joinLists, turnLines } from "./blocks.ts";
 import type { MarkdownSerializerState } from "./markdown-types.ts";
 
 /** What makes one when typed at the start of a line, round where a 태스크's is square. */
@@ -146,9 +146,9 @@ function checkboxView({ node, view, getPos }: NodeViewRendererProps): NodeView {
   };
 }
 
-/** Makes the line the cursor of `tr` is on a 체크박스: a bullet in place, any other in a list of its own. */
+/** Makes the line the cursor of `tr` is on a 체크박스: a bullet in place, any other, a number too, in a list of its own. */
 export function makePlainCheckbox(tr: Transaction, checked = false): boolean {
-  const { listItem, bulletList } = tr.doc.type.schema.nodes;
+  const { listItem, bulletList, orderedList } = tr.doc.type.schema.nodes;
   const { $from } = tr.selection;
   if ($from.node(-1).type !== listItem || $from.index(-1) !== 0) {
     const line = $from.blockRange();
@@ -158,6 +158,8 @@ export function makePlainCheckbox(tr: Transaction, checked = false): boolean {
     }
     tr.wrap(line, wrapping);
     joinLists(tr, [tr.selection.$from.before(-2)]);
+  } else if ($from.node(-2).type === orderedList) {
+    turnLines(tr, "plainCheckbox");
   }
   tr.setNodeAttribute(tr.selection.$from.before(-1), "checked", checked);
   return true;

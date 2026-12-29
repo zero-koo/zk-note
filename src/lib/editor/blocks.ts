@@ -19,7 +19,7 @@ import {
   type ResolvedPos,
   type Schema,
 } from "@tiptap/pm/model";
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { type Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { canJoin } from "@tiptap/pm/transform";
 import { known } from "../known.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
@@ -94,6 +94,23 @@ export function rowOfLine($pos: ResolvedPos): Row {
   return isItem(holder) && $pos.index(-1) === 0
     ? { pos: $pos.before(-1), node: holder }
     : { pos: $pos.before(), node: $pos.parent };
+}
+
+/** The items of a list that what is picked goes over, or else the row its first line is, in a quote and a table's cell too. */
+export function rowsOfLines({ $from, $to }: Selection): Row[] {
+  const range = $from.blockRange($to);
+  if (!(range && isList(range.parent))) {
+    return [rowOfLine($from)];
+  }
+  const rows: Row[] = [];
+  $from.doc.nodesBetween(range.start, range.end, (node, pos) => {
+    if (pos < range.start) {
+      return true;
+    }
+    rows.push({ pos, node });
+    return false;
+  });
+  return rows;
 }
 
 /** The item that a row is under, or null for one of the body's own. */
@@ -474,6 +491,62 @@ export function convertRows(tr: Transaction, rows: readonly Row[], kind: BlockKi
   const content = Fragment.from(blocks);
   tr.step(ReshapeStep.between(tr.doc, from, to, content));
   return settle(tr, from, from + content.size);
+}
+
+/** How much is written from `from` to `pos`, a line's end counting as one. It stays the same when the blocks change kind. */
+function writtenBefore(doc: ProseMirrorNode, from: number, pos: number): number {
+  let count = 0;
+  if (pos > from) {
+    doc.nodesBetween(from, pos, (node, at) => {
+      if (!node.isTextblock) {
+        return true;
+      }
+      const { size } = node.content;
+      count += pos > at + 1 + size ? size + 1 : Math.max(0, pos - at - 1);
+      return false;
+    });
+  }
+  return count;
+}
+
+/** The place in `range` that has `count` written before it, or the end of its last line. */
+function placeAfter(doc: ProseMirrorNode, { from, to }: BlockRange, count: number): number {
+  let place = from;
+  let left = count;
+  doc.nodesBetween(from, to, (node, at) => {
+    if (!node.isTextblock) {
+      return true;
+    }
+    if (left >= 0) {
+      place = at + 1 + Math.min(left, node.content.size);
+    }
+    left -= node.content.size + 1;
+    return false;
+  });
+  return place;
+}
+
+/** Turns the rows into `kind`, with the cursor, or what was picked, where it was in the text. */
+export function convertKeepingPlace(tr: Transaction, rows: readonly Row[], kind: BlockKind): BlockRange {
+  const { from, to, anchor, head } = tr.selection;
+  const offset = head - lineStart(tr.doc, rows[0].pos);
+  const isPicked = from < rows[0].pos + rows[0].node.nodeSize && to > lastOf(rows).pos;
+  const picked = [anchor, head].map((pos) => writtenBefore(tr.doc, rows[0].pos, pos));
+  const range = convertRows(tr, rows, kind);
+  // What was picked over several lines stays picked, for the next change to be to them all as well.
+  if (rows.length > 1 && isPicked) {
+    const [$anchor, $head] = picked.map((count) => tr.doc.resolve(placeAfter(tr.doc, range, count)));
+    tr.setSelection(TextSelection.between($anchor, $head));
+  } else {
+    putCursor(tr, range.from, offset);
+  }
+  return range;
+}
+
+/** Turns the line the cursor is on into `kind`, or the items when several are picked. */
+export function turnLines(tr: Transaction, kind: BlockKind): true {
+  convertKeepingPlace(tr, rowsOfLines(tr.selection), kind);
+  return true;
 }
 
 function blocksFrom(parts: readonly Part[], kind: BlockKind, schema: Schema): ProseMirrorNode[] {

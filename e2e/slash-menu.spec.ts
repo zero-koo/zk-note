@@ -114,6 +114,43 @@ test.describe("마우스와 키보드로", () => {
     await expect(body(page).locator("h2")).toHaveText("끝");
   });
 
+  test("/ 만 치고 누른 전환 단축키는 되돌리기 한 번에 / 로 돌아간다", async ({ page }) => {
+    await page.keyboard.type("앞\n/");
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Alt+Digit1");
+    await expect(body(page).locator("h1")).toHaveText("");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(body(page).locator("h1")).toHaveCount(0);
+    await expect(body(page).locator("p")).toHaveText(["앞", "/"]);
+
+    await page.keyboard.press("ControlOrMeta+Shift+Digit0");
+    await page.keyboard.type("컵");
+    await expect(body(page).locator("li[data-check]")).toHaveText("컵");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(body(page).locator("li[data-check]")).toHaveText("");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(body(page).locator("p")).toHaveText(["앞", "/"]);
+  });
+
+  test("표의 칸과 본문에서 번호 목록의 항목은 체크박스 단축키로 번호 목록에서 나온다", async ({ page }) => {
+    const expectParted = async (place: Locator) => {
+      await page.keyboard.type("1. 가\n나\n다");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ControlOrMeta+Shift+Digit0");
+      await page.keyboard.type("!");
+      await expect(place.locator("ol li[data-check]")).toHaveCount(0);
+      await expect(place.locator("ul > li[data-check]")).toHaveText("나!");
+      await expect(place.locator("ol > li")).toHaveText(["가", "다"]);
+      await expect(place.locator("ol").last()).toHaveAttribute("start", "3");
+    };
+    await expectParted(body(page));
+
+    await openNewNote(page);
+    await body(page).click();
+    await insert(page, "표", "표");
+    await expectParted(body(page).locator("th").first());
+  });
+
   test("체크박스는 인용과 태스크 상세에서도 고른 그 줄에 생긴다", async ({ page }) => {
     await page.keyboard.type("> 가\n나");
     await page.keyboard.press("ArrowUp");

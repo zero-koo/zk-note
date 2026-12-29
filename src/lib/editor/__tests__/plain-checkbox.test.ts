@@ -108,6 +108,18 @@ describe("making one", () => {
     expect(outline(editor)).toEqual([shown]);
   });
 
+  it("comes out of a list of numbers when typed in it", () => {
+    const editor = open("<ol><li><p>하나</p></li><li><p></p></li><li><p>셋</p></li></ol>");
+    editor.commands.setTextSelection(posOf(editor, "listItem", "") + 2);
+    type(editor, "(x) 여권");
+    expect(editor.state.doc.children.map(({ type: { name } }) => name).slice(0, 3)).toEqual([
+      "orderedList",
+      "bulletList",
+      "orderedList",
+    ]);
+    expect(outline(editor)).toEqual(["- 하나", "(x) 여권", "- 셋"]);
+  });
+
   it("leaves ( ) as typed in a 태스크's title", () => {
     const editor = open("");
     type(editor, "[ ] ( ) 여권");
