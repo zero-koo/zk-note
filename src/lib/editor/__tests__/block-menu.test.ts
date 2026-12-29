@@ -22,10 +22,10 @@ import {
   setTarget,
   targetRows,
 } from "../block-menu.ts";
-import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowsIn } from "../blocks.ts";
+import { blocksOf, canMove, gapAfter, gapBefore, type Row, rangeOf, rowOfLine, rowsIn } from "../blocks.ts";
 import { noteExtensions } from "../extensions.ts";
 import { BLOCK_KINDS, type BlockKind } from "../kinds.ts";
-import { closeSlashMenu, SLASH_MENU_KEY, SlashMenuExtension } from "../slash-menu.ts";
+import { closeSlashMenu, openSlashMenu, SLASH_MENU_KEY, SlashMenuExtension } from "../slash-menu.ts";
 import { openEditor } from "./editor.ts";
 import { IMAGE, link, TABLE, task, tasks } from "./html.ts";
 
@@ -586,15 +586,51 @@ describe("a shortcut pressed with the slash menu open", () => {
   describe.each(places)("in %s", (_, holding) => {
     // The menu finds nothing for the first, and a list for the second, which may be what was meant to be written all the same.
     it.each(BLOCK_KINDS.flatMap((kind) => ["/usr", "/list"].map((text) => [kind, text] as const)))(
-      "%s keeps %s",
+      "%s turns the line into it as with no menu open, and keeps %s",
       (kind, text) => {
         const editor = openMenu(holding(p(text)), text);
-        const before = editor.state.doc.textContent;
+        const before = editor.state.doc;
+        const closed = openMenu(holding(p(text)), text);
+        closeSlashMenu(closed);
+        press(closed, kind);
         press(editor, kind);
-        expect(editor.state.doc.textContent).toBe(before);
+        expect(editor.getJSON()).toEqual(closed.getJSON());
+        expect(editor.state.doc.textContent).toBe(before.textContent);
+        expect(kind === "paragraph" || !editor.state.doc.eq(before)).toBe(true);
         expect(SLASH_MENU_KEY.getState(editor.state).active).toBe(false);
       },
     );
+  });
+
+  const beside = (line: string) => p("앞") + line + p("뒤");
+  it.each(
+    places.flatMap(([where, holding]) =>
+      (["task", "plainCheckbox", "heading1", "codeBlock"] as const).map((kind) => [kind, where, holding] as const),
+    ),
+  )("%s turns the line alone into it in %s, as the menu does", (kind, _, holding) => {
+    const editor = openMenu(holding(beside(p("/"))), "/");
+    const expected = open(holding(beside(p("여기"))));
+    const at = endOf(expected, "여기");
+    expected.commands.setTextSelection({ from: at - 2, to: at });
+    expected.commands.deleteSelection();
+    convertBlocks(expected, [rowOfLine(expected.state.selection.$from)], kind, []);
+    press(editor, kind);
+    expect(editor.getJSON()).toEqual(expected.getJSON());
+    expect(editor.state.doc.textContent).toContain("앞뒤");
+  });
+
+  it.each(["heading1", "plainCheckbox"] as const)("%s does so in the menu opened without a slash", (kind) => {
+    const editor = openMenu(`<blockquote>${beside(p("/"))}</blockquote>`, "/");
+    editor.commands.deleteRange({ from: editor.state.selection.from - 1, to: editor.state.selection.from });
+    openSlashMenu(editor);
+    press(editor, kind);
+    const quote = editor.state.doc.firstChild!;
+    expect(quote.type.name).toBe("blockquote");
+    expect(quote.children.map(({ type }) => type.name)).toEqual([
+      "paragraph",
+      kind === "heading1" ? "heading" : "bulletList",
+      "paragraph",
+    ]);
   });
 
   it("takes out the slash alone that opened it", () => {

@@ -215,31 +215,31 @@ describe("the basic blocks", () => {
 
   it.each([
     ["the body", "<p>위</p><p>/x</p><p>아래</p>", "p:위 bulletList(listItem(p:|)) p:아래"],
-    ["a quote", "<blockquote><p>가</p><p>/x</p><p>나</p></blockquote>", "blockquote(p:가 bulletList(listItem(p:|)) p:나) p:"],
+    ["a quote", "<blockquote><p>가</p><p>/x</p><p>나</p></blockquote>", "blockquote(p:가 bulletList(listItem(p:|)) p:나)"],
     [
       "a 태스크's detail",
       h.tasks(h.task("하나", { id: "a" }, "<p>/x</p><p>나</p>")),
-      "taskList(taskItem(p:하나 bulletList(listItem(p:|)) p:나)) p:",
+      "taskList(taskItem(p:하나 bulletList(listItem(p:|)) p:나))",
     ],
     [
       "a second line of a bullet",
       "<ul><li><p>가</p><p>/x</p></li></ul>",
-      "bulletList(listItem(p:가 bulletList(listItem(p:|)))) p:",
+      "bulletList(listItem(p:가 bulletList(listItem(p:|))))",
     ],
-    ["a bullet", "<ul><li><p>가</p></li><li><p>/x</p></li></ul>", "bulletList(listItem(p:가) listItem(p:|)) p:"],
+    ["a bullet", "<ul><li><p>가</p></li><li><p>/x</p></li></ul>", "bulletList(listItem(p:가) listItem(p:|))"],
     [
       "a table's cell",
       "<table><tr><td><p>/x</p></td><td><p>나</p></td></tr></table>",
-      "table(tableRow(tableCell(bulletList(listItem(p:|))) tableCell(p:나))) p:",
+      "table(tableRow(tableCell(bulletList(listItem(p:|))) tableCell(p:나)))",
     ],
     [
       "a quote in a cell",
       "<table><tr><td><blockquote><p>/x</p></blockquote></td></tr></table>",
-      "table(tableRow(tableCell(blockquote(bulletList(listItem(p:|)))))) p:",
+      "table(tableRow(tableCell(blockquote(bulletList(listItem(p:|))))))",
     ],
   ])("puts a 체크박스 in place of the line in %s", (_, html, made) => {
     const editor = put(html, "plainCheckbox");
-    expect(shape(editor).replace(/ p:$/u, "")).toBe(made.replace(/ p:$/u, ""));
+    expect(shape(editor).replace(/ p:$/u, "")).toBe(made);
     expect(editor.state.selection.$from.node(-1).attrs.checked).toBe(false);
   });
 

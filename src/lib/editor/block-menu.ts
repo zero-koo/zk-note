@@ -11,7 +11,7 @@
  * step of the same transaction, one that changes no text (`TrashStep`).
  */
 
-import { type Editor, Extension, type Range } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -43,12 +43,13 @@ import {
   putCursor,
   type Row,
   rangeOf,
+  rowOfLine,
   rowsBetween,
   sharedKind,
 } from "./blocks.ts";
 import { BLOCK_KINDS, type BlockKind } from "./kinds.ts";
 import { makePlainCheckbox } from "./plain-checkbox.ts";
-import { closeSlashMenu, isTaskTitle, openSlashMenu, SLASH_MENU_KEY, slashAllowed } from "./slash-menu.ts";
+import { canPut, isTaskTitle, leaveSlashMenu, openSlashMenu, slashAllowed } from "./slash-menu.ts";
 import { isInFrozen, isReady } from "./task-status.ts";
 
 export interface BlockMenuStorage {
@@ -116,14 +117,16 @@ function toggleKind(editor: Editor, kind: BlockKind): void {
   if (!editor.isEditable) {
     return;
   }
-  const slash = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
-  // The menu names the shortcut, so it may be pressed over the "/" that opened it. What is typed after that may
-  // be text, such as a path, and stays, whether the menu finds anything by it or not.
-  if (slash?.active && slash.range.to - slash.range.from === "/".length) {
-    editor.commands.deleteRange(slash.range);
-  }
-  closeSlashMenu(editor);
+  const isInMenu = leaveSlashMenu(editor);
   const { state } = editor;
+  // The menu names the shortcut, which then does what the menu would: to the line alone, in a quote and a cell too.
+  if (isInMenu && kind !== "paragraph" && canPut(state, kind)) {
+    const row = rowOfLine(state.selection.$from);
+    if (actionsFor(state, [row]).kinds.has(kind)) {
+      editor.storage.blockMenu.onConvert([row], kind);
+    }
+    return;
+  }
   const picked = pickedRows(state);
   if (picked.every(isTable)) {
     toggleInCell(editor, kind);
@@ -161,7 +164,7 @@ const CELL_EDITS: Record<BlockKind, (commands: Commands, state: EditorState) => 
     if (isPlainCheckbox($from.node(-1))) {
       return commands.liftListItem("listItem");
     }
-    // Of a line that is one already, it would make one outside of the quote it is in.
+    // It would take a line that is a paragraph already out of the quote it is in.
     if ($from.parent.type.name !== "paragraph") {
       commands.setParagraph();
     }

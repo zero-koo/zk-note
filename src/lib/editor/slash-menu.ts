@@ -18,7 +18,7 @@ import { OPENS, type ShortcutId, TYPED } from "../shortcuts.ts";
 import { convertRows, joinLists, putCursor, rowOfLine, sharedKind } from "./blocks.ts";
 import { type BlockKind, KIND_NAME } from "./kinds.ts";
 
-/** The kinds that came with the basic blocks (zk-note#212), in the order they are listed. */
+/** The kinds that stand at the end of SLASH_ITEMS. 체크박스 has a place of its own there. */
 const LINE_KINDS = [
   "heading1",
   "heading2",
@@ -29,7 +29,8 @@ const LINE_KINDS = [
 ] as const satisfies readonly BlockKind[];
 type LineKind = (typeof LINE_KINDS)[number];
 /** The kinds the line is turned into as the block menu does (`convertRows`). */
-type TurnedKind = LineKind | "plainCheckbox";
+const TURNED_KINDS = ["plainCheckbox", ...LINE_KINDS] as const;
+type TurnedKind = (typeof TURNED_KINDS)[number];
 
 export type SlashBlock =
   | "task"
@@ -178,7 +179,7 @@ export function slashAllowed(state: EditorState, range: Range): boolean {
   return !isTaskTitle($from);
 }
 
-/** Whether `block` can go on the line the cursor is on. One of the kinds it is turned into that it is already would change nothing. */
+/** Whether `block` can go on the line the cursor is on, and would change it. */
 export function canPut({ doc, schema, selection }: EditorState, block: SlashBlock): boolean {
   const { $from: $pos } = selection;
   if (block === "divider") {
@@ -197,8 +198,7 @@ export function canPut({ doc, schema, selection }: EditorState, block: SlashBloc
   return sharedKind(doc, [rowOfLine($pos)]) !== block;
 }
 
-const isTurnedInto = (block: SlashBlock): block is TurnedKind =>
-  block === "plainCheckbox" || LINE_KINDS.some((kind) => kind === block);
+const isTurnedInto = (block: SlashBlock): block is TurnedKind => TURNED_KINDS.some((kind) => kind === block);
 
 function isIn($pos: ResolvedPos, name: "blockquote" | "table"): boolean {
   for (let { depth } = $pos; depth > 0; depth--) {
@@ -244,6 +244,23 @@ export function closeSlashMenu({ view }: Editor): void {
   if (SLASH_MENU_KEY.getState(view.state)?.active) {
     exitSuggestion(view, SLASH_MENU_KEY);
   }
+}
+
+/**
+ * Closes the menu, with the "/" that opened it taken out. What is typed after
+ * that may be text, such as a path, and all of it stays, whether the menu
+ * finds anything by it or not. Says whether a menu was open with nothing
+ * typed to search it.
+ */
+export function leaveSlashMenu(editor: Editor): boolean {
+  const typed = SLASH_MENU_KEY.getState(editor.state) as { active: boolean; range: Range } | undefined;
+  const isSlashAlone = typed?.active === true && typed.range.to - typed.range.from === "/".length;
+  const isBare = isSlashAlone || openedAt(editor.state) !== null;
+  if (isSlashAlone) {
+    editor.commands.deleteRange(typed.range);
+  }
+  closeSlashMenu(editor);
+  return isBare;
 }
 
 /** Keeps the menu open for as long as the cursor stays on the line and the line stays empty. */
@@ -327,7 +344,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
         allowSpaces: true,
         allow: ({ state, range }) => {
           const query = state.doc.textBetween(range.from, range.to).slice(1);
-          // A sentence that begins with "/" is text: a shortcut would take out what is searched for.
+          // A sentence that begins with "/" is text.
           return slashAllowed(state, range) && !(query.includes(" ") && offered(state, query).length === 0);
         },
         items: ({ editor, query }) => offered(editor.view.state, query),

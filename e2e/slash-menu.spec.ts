@@ -123,6 +123,14 @@ test.describe("마우스와 키보드로", () => {
     await page.keyboard.type("컵");
     await expect(body(page).locator("blockquote > *")).toHaveText(["가", "컵", "나"]);
     await expect(body(page).locator("blockquote > ul > li[data-check]")).toHaveText("컵");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await page.keyboard.type("\n/");
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+Shift+Digit0");
+    await page.keyboard.type("빵");
+    await expect(body(page).locator("blockquote > *")).toHaveText(["가", "컵", "나", "빵"]);
+    await expect(body(page).locator("blockquote li[data-check]")).toHaveText(["컵", "빵"]);
 
     await openNewNote(page);
     await body(page).click();
