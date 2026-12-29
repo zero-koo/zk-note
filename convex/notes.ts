@@ -709,7 +709,8 @@ export const remove = ownerMutation({
   args: { noteId: v.id("notes") },
   handler: async (ctx, args) => {
     const note = await getOwned(ctx, "notes", args.noteId);
-    if (!(await deleteNote(ctx, note._id, NOTE_TASK_LIMIT))) {
+    const { isGone } = await deleteNote(ctx, note._id, NOTE_TASK_LIMIT);
+    if (!isGone) {
       throw new Error("Note has too many tasks to delete at once");
     }
   },
@@ -720,14 +721,14 @@ export const remove = ownerMutation({
  * stay, and only stop pointing at the 노트. A 첨부 no other body shows is
  * orphaned, and purged later with its stored file (ADR-0019).
  *
- * False when it has more than `taskLimit` 태스크. That many are unlinked, and
- * the 노트 is left for another call.
+ * With more than `taskLimit` 태스크 it is not gone yet: that many are
+ * unlinked, and the 노트 is left for another call.
  */
 export async function deleteNote(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   noteId: Id<"notes">,
   taskLimit: number,
-): Promise<boolean> {
+): Promise<{ isGone: boolean; unlinked: number }> {
   const tasks = await ctx.db
     .query("tasks")
     .withIndex("by_linked_note", (q) => q.eq("linkedNoteId", noteId))
@@ -736,7 +737,7 @@ export async function deleteNote(
     await ctx.db.patch(task._id, { linkedNoteId: undefined });
   }
   if (tasks.length > taskLimit) {
-    return false;
+    return { isGone: false, unlinked: taskLimit };
   }
 
   for await (const link of ctx.db.query("noteLinks").withIndex("by_source", (q) => q.eq("sourceId", noteId))) {
@@ -758,7 +759,7 @@ export async function deleteNote(
     await ctx.db.delete(body._id);
   }
   await ctx.db.delete(noteId);
-  return true;
+  return { isGone: true, unlinked: tasks.length };
 }
 
 /**

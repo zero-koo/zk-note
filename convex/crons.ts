@@ -17,6 +17,7 @@ import { continueRename } from "./tags.ts";
 import { deleteTask } from "./tasks.ts";
 import { indexTaskText } from "./taskTexts.ts";
 import { internalMutation } from "./trackedDb.ts";
+import { purgeSeen as purgeSeenIn, seenValidator } from "./trash.ts";
 
 const PURGE_BATCH = 100;
 
@@ -64,6 +65,14 @@ export const purgeTrashedNotes = internalMutation({
     }
     await deleteNote(ctx, expired._id, PURGE_BATCH);
     await ctx.scheduler.runAfter(0, internal.crons.purgeTrashedNotes, {});
+  },
+});
+
+/** Go on with what the 소유자 had deleted for good where one transaction had no room for it (`trash.purge`, ADR-0060). */
+export const purgeSeen = internalMutation({
+  args: { userId: v.id("users"), seen: v.array(seenValidator) },
+  handler: async (ctx, { userId, seen }) => {
+    await purgeSeenIn(ctx, userId, seen);
   },
 });
 

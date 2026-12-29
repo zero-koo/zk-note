@@ -11,18 +11,19 @@ import { useNoteTrash } from "./trash.ts";
 export function NoteTrash(): ReactElement {
   const { value: notes, isFromDevice } = useQueryResult(api.notes.trashed, {});
   const { restore } = useNoteTrash();
-  const items = notes?.map(({ _id, title, isDailyNote, purgeAt }) => {
+  const items = notes?.map(({ _id, title, isDailyNote, deletedAt, purgeAt }) => {
     const name = noteName(title, isDailyNote);
     return {
       id: _id,
       title: name,
+      deletedAt,
       purgeAt,
       icon: <Icon name={isDailyNote ? "calendar" : "file"} className="text-subtle" />,
       shown: (
         <Link
           to="/notes/$noteId"
           params={{ noteId: _id }}
-          className={`touch-target rounded-sm hover:text-foreground hover:underline ${FOCUS_RING}`}
+          className={`rounded-sm hover:text-foreground hover:underline pointer-coarse:-my-[11px] pointer-coarse:block pointer-coarse:truncate pointer-coarse:py-[11px] mobile:whitespace-normal ${FOCUS_RING}`}
         >
           {name}
         </Link>
@@ -31,7 +32,7 @@ export function NoteTrash(): ReactElement {
   });
   return (
     <TrashScreen
-      what="노트"
+      of="notes"
       items={items}
       restore={(noteId) => {
         const note = notes?.find(({ _id }) => _id === noteId);

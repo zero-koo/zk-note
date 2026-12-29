@@ -3182,6 +3182,66 @@ describe("휴지통의 태스크 (ADR-0017)", () => {
     expect(saveDetail).not.toHaveBeenCalled();
   });
 
+  describe("deleted for good while the 노트 is open (ADR-0060)", () => {
+    async function purge(view: ReturnType<typeof render>) {
+      serve(note(BODY), { tasks: {} });
+      view.rerender(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+    }
+
+    it("leaves an empty checkbox and makes no new 태스크 of it", async () => {
+      const { view, root } = await openTrashed();
+      await purge(view);
+      expect(item(root).querySelector("p")!.textContent).toBe("");
+      expect(createTask).not.toHaveBeenCalled();
+      expect(saveBody).not.toHaveBeenCalled();
+    });
+
+    it("does so where it was never seen in the 휴지통", async () => {
+      serve(note(BODY));
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(item(root).textContent).toContain("장보기");
+      await purge(view);
+      expect(item(root).querySelector("p")!.textContent).toBe("");
+      expect(createTask).not.toHaveBeenCalled();
+    });
+
+    it("makes a new 태스크 of what is written there after that", async () => {
+      const { view, root, editor } = await openTrashed();
+      await purge(view);
+      let start = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === "taskItem") {
+          start = pos + 2;
+        }
+      });
+      act(() => void editor.commands.insertContentAt(start, "새 일"));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(root.textContent).toContain("새 일");
+      expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ title: "새 일" }));
+    });
+
+    it("keeps what was being written on its checkbox, as a new 태스크", async () => {
+      serve(note(BODY));
+      const view = render(<NoteEditor noteId={NOTE_ID} onOpenNote={openNote} />);
+      const root = await screen.findByLabelText("노트 본문");
+      const editor = await editorInstance();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let end = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === "장보기") {
+          end = pos + node.nodeSize;
+        }
+      });
+      act(() => void editor.commands.insertContentAt(end, " 목록"));
+      await purge(view);
+      expect(root.textContent).toContain("장보기 목록");
+      expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ title: "장보기 목록" }));
+    });
+  });
+
   it("is a checkbox like any other again once the 태스크 is restored", async () => {
     const { view, root } = await openTrashed();
 

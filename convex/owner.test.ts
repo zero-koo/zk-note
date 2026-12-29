@@ -427,6 +427,8 @@ describe("the wrapper is structural, not a convention", () => {
       "./tokenHash.ts",
       // trackedDb.ts tells of each 태스크 a mutation writes (ADR-0059).
       "./trackedDb.ts",
+      // Deleting for good what is in the 휴지통 (ADR-0060).
+      "./trash.ts",
       // tree.ts is the 사이드바 트리 read model (issue #7).
       "./tree.ts",
       // webPush.ts declares no functions — it encrypts, signs and sends one push

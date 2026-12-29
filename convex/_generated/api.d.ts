@@ -90,6 +90,7 @@ import type * as templateDoc from "../templateDoc.js";
 import type * as timeNotices from "../timeNotices.js";
 import type * as tokenHash from "../tokenHash.js";
 import type * as trackedDb from "../trackedDb.js";
+import type * as trash from "../trash.js";
 import type * as tree from "../tree.js";
 import type * as webPush from "../webPush.js";
 
@@ -182,6 +183,7 @@ declare const fullApi: ApiFromModules<{
   timeNotices: typeof timeNotices;
   tokenHash: typeof tokenHash;
   trackedDb: typeof trackedDb;
+  trash: typeof trash;
   tree: typeof tree;
   webPush: typeof webPush;
 }>;

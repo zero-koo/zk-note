@@ -125,6 +125,13 @@ export const TASK_DEPTH_LIMIT = 100;
 /** How long a 태스크 (ADR-0017) or a 노트 (ADR-0029) stays in the 휴지통 before it is purged. */
 export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * How many 노트 or 태스크 of the 휴지통 the 소유자 is asked about, and has
+ * deleted for good, at once. All are read to be counted: 1000 태스크 of 4.5 KB
+ * are 4.5 of the 16 MiB one query may read.
+ */
+export const PURGE_LIMIT = 1000;
+
 /** How long the 지난 기록 keeps a body after it was replaced (ADR-0052). */
 export const NOTE_VERSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 

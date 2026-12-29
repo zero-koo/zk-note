@@ -32,8 +32,10 @@ import { showFolded } from "~/lib/editor/task-fold.ts";
 import { lockUnfilled, restoredStatuses, showTaskStates } from "~/lib/editor/task-status.ts";
 import {
   type Agreed,
+  type Checkbox,
   checkboxes,
   type FrozenBy,
+  isAsSettled,
   type KnownTask,
   nextRun,
   planTaskSync,
@@ -135,8 +137,9 @@ export function useTaskSync(
   const duplicateFor = useDuplicates(knownTasks.values());
 
   const agreed = useRef(new Map<string, Agreed>());
-  // The 태스크 whose text is in the editor only because this device kept it,
-  // until the server says it has them.
+  // The 태스크 whose text in the editor is theirs alone, and goes when they
+  // are gone: this device kept it and the server has yet to say it has them,
+  // or they are in the 휴지통, or it is as it was settled here (ADR-0060).
   const lent = useRef(new Set<string>());
   // Per 태스크, the run the next edit of its detail here belongs to.
   const runs = useRef(new Map<string, Base>());
@@ -162,13 +165,16 @@ export function useTaskSync(
     // A detail not sent yet, from this view or another, stands for the
     // 태스크's, which is still the old one.
     const current = new Map(knownTasks);
+    const items = checkboxes(shownIn.state.doc, details.write);
     for (const [id, task] of knownTasks) {
       const unsent = task && unsentDetail(task.id);
       if (unsent) {
         const detail = details.write(details.read(unsentOver(unsent.doc, task.detail ?? "")));
         current.set(id, { ...task, detail, frozen: task.frozen ?? frozenBy(details, { detail: unsent.doc }) });
       }
-      if (task && isLive) {
+      if (isTextTheirs(id, task, items)) {
+        lent.current.add(id);
+      } else if (task && isLive) {
         lent.current.delete(id);
       }
     }
@@ -181,12 +187,7 @@ export function useTaskSync(
         }
       }
     }
-    const plan = planTaskSync(
-      checkboxes(shownIn.state.doc, details.write),
-      current,
-      agreed.current,
-      restoredStatuses(shownIn.state),
-    );
+    const plan = planTaskSync(items, current, agreed.current, restoredStatuses(shownIn.state));
     // First, so that what is sent below has the ids of the 태스크 made.
     if (!isLocked && make(shownIn, plan.steps)) {
       return sync.current(shownIn, isLeaving);
@@ -306,6 +307,10 @@ export function useTaskSync(
     }
   };
 
+  /** Whether nobody has written on the checkboxes of a 태스크 in the 휴지통, or gone, what it does not have. */
+  const isTextTheirs = (id: string, task: KnownTask, items: readonly Checkbox[]) =>
+    task ? task.frozen === "deleted" : isAsSettled(items, id, agreed.current.get(id));
+
   /**
    * Makes each checkbox that is to be one a 태스크, and puts its id on it.
    * Returns whether anything changed. A checkbox and its copies are one 태스크.
@@ -317,12 +322,14 @@ export function useTaskSync(
         continue;
       }
       const items = step.positions.flatMap((pos) => tr.doc.nodeAt(pos) ?? []);
-      // The server has no such 태스크 any more. Left in, what the device
-      // knew of it would be made into a new one.
+      // The server has no such 태스크 any more. Left in, what was shown of it
+      // would be made into a new one. What is written there after this is new.
       if (items.some(({ attrs }) => lent.current.has(attrs.taskId))) {
         for (const pos of [...step.positions].reverse()) {
-          const size = checkboxAt(tr.doc, pos).nodeSize;
+          const { nodeSize: size, attrs } = checkboxAt(tr.doc, pos);
           tr.replaceWith(pos + 1, pos + size - 1, shownIn.schema.nodes.paragraph.create());
+          lent.current.delete(attrs.taskId);
+          agreed.current.delete(attrs.taskId);
         }
         break;
       }
