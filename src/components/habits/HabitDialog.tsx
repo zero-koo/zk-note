@@ -77,14 +77,19 @@ function HabitForm({
   const nameId = useId();
   const [name, setName] = useState(habit?.name ?? "");
   const [icon, setIcon] = useState(habitIcon(habit?.icon ?? DEFAULT_ICON));
-  const was = habit && ruleNow(habit);
+  // As it was when this opened: what changes elsewhere meanwhile is not changed here.
+  const [opened] = useState(habit);
+  const was = opened && ruleNow(opened);
   const [kind, setKind] = useState<HabitRule["kind"]>(was?.kind ?? "daily");
   // Each stays as chosen while the others are looked at.
   const [days, setDays] = useState(was?.kind === "days" ? was.days : [1, 3, 5]);
   const [times, setTimes] = useState(was?.kind === "weekly" ? was.times : 3);
-  const rule: HabitRule = { daily: { kind: "daily" }, days: { kind: "days", days }, weekly: { kind: "weekly", times } }[
-    kind
-  ] as HabitRule;
+  const rules: Record<HabitRule["kind"], HabitRule> = {
+    daily: { kind: "daily" },
+    days: { kind: "days", days },
+    weekly: { kind: "weekly", times },
+  };
+  const rule = rules[kind];
   const isReady = name.trim() !== "" && (kind !== "days" || days.length > 0);
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -96,18 +101,18 @@ function HabitForm({
     }
     const values = { name: name.trim(), icon, rule };
     const today = localDate(new Date());
-    if (habit === undefined) {
+    if (opened === undefined) {
       outbox.makeHabit(values, today);
       onMade?.();
     } else {
       // Only what was changed: the rest may have been, elsewhere.
       const change = {
-        ...(values.name !== habit.name && { name: values.name }),
-        ...(icon !== habitIcon(habit.icon) && { icon }),
+        ...(values.name !== opened.name && { name: values.name }),
+        ...(icon !== habitIcon(opened.icon) && { icon }),
         ...(was && ruleKey(rule) !== ruleKey(was) && { rule }),
       };
       if (Object.keys(change).length > 0) {
-        outbox.changeHabit(habit, change, today);
+        outbox.changeHabit(opened, change, today);
       }
     }
     onClose();
@@ -187,7 +192,7 @@ function HabitForm({
       )}
       <p className="mt-[10px] text-[13px] leading-[1.5] break-keep text-muted">
         {HELP[kind]}
-        {habit ? " 횟수를 바꾸면 이번 주부터 적용되고, 지난 기록은 그대로입니다." : ""}
+        {habit ? " 횟수를 바꾸면 이번 주부터 적용되고, 지난 주는 그때의 횟수로 셉니다." : ""}
       </p>
       {habit ? (
         <div className="mt-[16px] flex items-center gap-[12px] border-t pt-[16px]">

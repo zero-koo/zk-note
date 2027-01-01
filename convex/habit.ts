@@ -119,19 +119,22 @@ const isInRule = (rule: HabitRule, date: string) => rule.kind !== "days" || rule
 /** Whether the 데일리 노트 of `date` shows it. */
 export const isOn = (habit: HabitValues, date: string): boolean => isKept(habit, date) && isInRule(ruleOn(habit, date), date);
 
-/** How many 체크 fill the week of `date`. A week it was kept only part of asks for the days of that part. */
+/** How many 체크 fill the week of `date`. By 매일 and by 정한 요일, a week it was kept only part of asks for the days of that part. */
 export function goalOf(habit: HabitValues, date: string): number {
   const rule = ruleOn(habit, date);
   return rule.kind === "weekly" ? rule.times : weekDays(date).filter((day) => isOn(habit, day)).length;
 }
 
-export const countInWeek = (checked: ReadonlySet<string>, date: string): number =>
-  weekDays(date).filter((day) => checked.has(day)).length;
+/** How many of the 체크 in the week of `date` count towards `goalOf` it: by 정한 요일, not those of other days. */
+export function countInWeek(habit: HabitValues, checked: ReadonlySet<string>, date: string): number {
+  const isAnyDay = ruleOn(habit, date).kind === "weekly";
+  return weekDays(date).filter((day) => checked.has(day) && (isAnyDay || isOn(habit, day))).length;
+}
 
 /** Whether the week of `date` has all it asked for. */
 export function isFilled(habit: HabitValues, checked: ReadonlySet<string>, date: string): boolean {
   const goal = goalOf(habit, date);
-  return goal > 0 && countInWeek(checked, date) >= goal;
+  return goal > 0 && countInWeek(habit, checked, date) >= goal;
 }
 
 export interface Streak {

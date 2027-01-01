@@ -14,7 +14,7 @@ describe("a 횟수 in words", () => {
   it("names the days, and those of a working week as one", () => {
     const days = (...on: number[]) => ruleText({ kind: "days", days: on });
     expect(ruleText({ kind: "daily" })).toBe("매일");
-    expect([days(1, 3, 5), days(1, 2, 3, 4, 5), days(0, 1, 2, 3, 4, 5, 6)]).toEqual(["월·수·금", "월–금", "매일"]);
+    expect([days(1, 3, 5), days(1, 2, 3, 4, 5), days(0, 1, 2, 3, 4, 5, 6)]).toEqual(["월·수·금", "평일", "매일"]);
     expect(ruleText({ kind: "weekly", times: 3 })).toBe("일주일에 3번");
   });
 });

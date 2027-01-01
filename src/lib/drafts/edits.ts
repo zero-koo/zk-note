@@ -311,10 +311,6 @@ export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
   if (next.kind === "habit" && edit.kind === "habit") {
     return { ...next, name: edit.name, change: { ...edit.change, ...next.change } };
   }
-  // There and back again.
-  if (next.kind === "habitCheck" && edit.kind === "habitCheck") {
-    return next.isDone === edit.isDone ? next : null;
-  }
   if (isTrashing(next) && isTrashing(edit)) {
     return next.to === edit.to ? next : null;
   }

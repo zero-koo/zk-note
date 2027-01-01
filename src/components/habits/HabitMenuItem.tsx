@@ -14,7 +14,7 @@ export function HabitMenuItem({ onAdd }: { onAdd: () => void }): ReactElement | 
   const isFirst = habits.length === 0;
   return (
     <DropdownMenuItem onClick={isFirst ? onAdd : () => void navigate({ to: "/habits" })}>
-      <Icon name="repeat" size={14} className="text-muted" />
+      <Icon name="heart" size={14} className="text-muted" />
       {isFirst ? "습관 더하기" : "습관"}
     </DropdownMenuItem>
   );

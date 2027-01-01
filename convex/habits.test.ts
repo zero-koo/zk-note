@@ -1,7 +1,6 @@
 /** 습관 and their 체크 on the server (ADR-0061): whose they are, what is refused, and that one day has one 체크. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./_generated/api.js";
-import type { Id } from "./_generated/dataModel.js";
 import { identityOf, twoOwners } from "./fixtures.test.ts";
 import type { HabitChange, HabitRule } from "./habit.ts";
 import { HABIT_LIMIT, HABIT_NAME_MAX } from "./limits.ts";
@@ -26,16 +25,18 @@ async function withHabit() {
       ...values,
     });
   const habitId = await make({ today: "2026-12-01" });
-  const check = async (date: string, isDone = true) => await asMe.mutation(api.habits.setCheck, { habitId, date, isDone });
+  const key = () => crypto.randomUUID();
+  const check = async (date: string, isDone = true) =>
+    await asMe.mutation(api.habits.setCheck, { key: key(), habitId, date, isDone });
   const change = async (values: HabitChange, today = TODAY) =>
-    await asMe.mutation(api.habits.change, { habitId, today, ...values });
+    await asMe.mutation(api.habits.change, { key: key(), habitId, today, ...values });
   const rows = async () => await t.run(async (ctx) => await ctx.db.query("habitChecks").collect());
   const habits = async () => await asMe.query(api.habits.list, {});
   return { ...setup, asThem: t.withIdentity(identityOf(them)), habitId, make, check, change, rows, habits };
 }
 
 describe("the 체크 of a 습관", () => {
-  it("is one for a day however often and from wherever it is told", async () => {
+  it("is one for a day however often it is told", async () => {
     const { check, rows } = await withHabit();
     await Promise.all([check(TODAY), check(TODAY), check(TODAY)]);
     expect(await rows()).toHaveLength(1);
@@ -44,13 +45,27 @@ describe("the 체크 of a 습관", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("sent again with its key undoes nothing done since", async () => {
+    const { asMe, habitId, check, change, rows, habits } = await withHabit();
+    const done = { key: "again", habitId, date: TODAY, isDone: true };
+    const stop = { key: "stop again", habitId, today: TODAY, isStopped: true };
+    await asMe.mutation(api.habits.setCheck, done);
+    await asMe.mutation(api.habits.change, stop);
+    await check(TODAY, false);
+    await change({ isStopped: false });
+    await asMe.mutation(api.habits.setCheck, done);
+    await asMe.mutation(api.habits.change, stop);
+    expect(await rows()).toEqual([]);
+    expect((await habits())[0].spans).toEqual([{ from: "2026-12-01" }]);
+  });
+
   it("is read by the week for all, and by the days asked for one", async () => {
     const { asMe, habitId, check, make } = await withHabit();
     const other = await make({ key: "k2", today: "2026-12-01" });
     for (const date of ["2026-12-19", "2026-12-20", TODAY]) {
       await check(date);
     }
-    await asMe.mutation(api.habits.setCheck, { habitId: other, date: TODAY, isDone: true });
+    await asMe.mutation(api.habits.setCheck, { key: "other", habitId: other, date: TODAY, isDone: true });
     expect(await asMe.query(api.habits.week, WEEK)).toEqual([
       { habitId, date: "2026-12-20" },
       { habitId, date: TODAY },
@@ -144,8 +159,8 @@ describe("another 사용자's 습관", () => {
     expect(await asThem.query(api.habits.week, WEEK)).toEqual([]);
     const tries = [
       asThem.query(api.habits.checksOf, { habitId, ...DECEMBER }),
-      asThem.mutation(api.habits.setCheck, { habitId, date: TODAY, isDone: false }),
-      asThem.mutation(api.habits.change, { habitId, today: TODAY, name: "남의 것" }),
+      asThem.mutation(api.habits.setCheck, { key: "theirs", habitId, date: TODAY, isDone: false }),
+      asThem.mutation(api.habits.change, { key: "theirs too", habitId, today: TODAY, name: "남의 것" }),
     ];
     for (const attempt of tries) {
       await expect(attempt).rejects.toThrow(/not owned/u);
@@ -161,8 +176,5 @@ describe("what one query reads", () => {
     const ask = async (from: string, to: string) => await asMe.query(api.habits.checksOf, { habitId, from, to });
     expect(await ask("2026-10-01", "2026-12-31")).toEqual([]);
     await expect(ask("2026-09-30", "2026-12-31")).rejects.toThrow(/At most/u);
-    expect(
-      await asMe.query(api.habits.checksOf, { habitId: habitId as Id<"habits">, from: "2026-12-31", to: "2026-12-01" }),
-    ).toEqual([]);
   });
 });

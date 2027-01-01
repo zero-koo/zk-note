@@ -5,7 +5,6 @@ import { withUnsentChecks } from "~/lib/drafts/overlay.ts";
 import { localDate } from "~/lib/local-date.ts";
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
-import type { Id } from "../../../convex/_generated/dataModel.js";
 import { quarterOf, type Streak, streakOf, weekStart } from "../../../convex/habit.ts";
 import type { Habit } from "../../../convex/habits.ts";
 import { addDays } from "../../../convex/taskRepeat.ts";
@@ -38,13 +37,26 @@ export function useWeek(date: string): ((habit: Habit) => ReadonlySet<string>) |
   }, [served, isOffline, unsent, from]);
 }
 
-/** The days from `from` to `to` one 습관 was done on, or undefined until that is known. */
+/**
+ * The days from `from` to `to` one 습관 was done on, or undefined until that is
+ * known. This week's are those of `habits.week`, which the 오늘 screen keeps
+ * newer on this device than what a 기록 opened days ago left there.
+ */
 export function useChecksOf(
-  habitId: Id<"habits">,
+  { _id: habitId }: Habit,
+  today: string,
   { from, to }: { from: string; to: string },
 ): ReadonlySet<string> | undefined {
   const dates = useQuery(api.habits.checksOf, { habitId, from, to });
-  return useMemo(() => dates && new Set(dates), [dates]);
+  const week = useQuery(api.habits.week, { from: weekStart(today) });
+  return useMemo(() => {
+    if (dates === undefined || week === undefined) {
+      return dates && new Set(dates);
+    }
+    const inWeek = week.filter((check) => check.habitId === habitId && check.date >= from && check.date <= to);
+    const before = dates.filter((date) => weekStart(date) !== weekStart(today));
+    return new Set([...before, ...inWeek.map(({ date }) => date)]);
+  }, [dates, week, habitId, today, from, to]);
 }
 
 /** Today, also once midnight has gone by with the screen open. */
@@ -76,7 +88,7 @@ export function useStreak(
   { from, to }: { from: string; to: string },
   later: ReadonlySet<string>,
 ): { streak: Streak; checked: ReadonlySet<string>; next: { from: string; to: string } } | undefined {
-  const dates = useChecksOf(habit._id, { from, to });
+  const dates = useChecksOf(habit, today, { from, to });
   return useMemo(() => {
     if (dates === undefined) {
       return;

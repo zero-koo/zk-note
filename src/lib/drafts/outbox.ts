@@ -118,9 +118,8 @@ export interface SendEdit {
   noteProject: (edit: NoteProjectEdit & { key: string }) => Promise<NoteProjectResult>;
   trash: (edit: TrashEdit & { key: string }) => Promise<TrashResult>;
   newHabit: (edit: NewHabit & { key: string }) => Promise<Id<"habits">>;
-  /** These two say what is to be, so they need no key. */
-  habit: (edit: HabitEdit) => Promise<unknown>;
-  habitCheck: (edit: HabitCheck) => Promise<unknown>;
+  habit: (edit: HabitEdit & { key: string }) => Promise<unknown>;
+  habitCheck: (edit: HabitCheck & { key: string }) => Promise<unknown>;
   /** Tell of a 충돌 사본 no open editor has told of. */
   onCopied: (copyId: Id<"notes">, reason: CopyReason) => void;
 }
@@ -661,10 +660,10 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         return () => madeAnswered(entry, edit, habitId, []);
       }
       case "habit":
-        await send.habit(edit);
+        await send.habit({ key, ...edit });
         return () => remove(entry);
       case "habitCheck":
-        await send.habitCheck(edit);
+        await send.habitCheck({ key, ...edit });
         return () => remove(entry);
       case "noteTrash":
       case "taskTrash": {

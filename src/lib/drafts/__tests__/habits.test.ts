@@ -85,12 +85,14 @@ describe("a 체크 made offline", () => {
     expect(shown(outbox, "habits:week", served, WEEK)).toEqual([served[1]]);
   });
 
-  it("turned back before it was sent leaves nothing to send", async () => {
+  it("is sent as it was left, as what was seen here may be old", async () => {
     const outbox = await open();
     outbox.checkHabit(READ, TODAY, true);
     outbox.checkHabit(READ, TODAY, false);
-    outbox.checkHabit(READ, "2026-12-22", true);
-    expect(outbox.count()).toBe(1);
+    const { log, send } = server();
+    outbox.connect(send);
+    await vi.runAllTimersAsync();
+    expect(log).toEqual([`check h1 ${TODAY} false`]);
   });
 
   it("is sent as it was last pressed, when pressed again on its way", async () => {

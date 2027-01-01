@@ -1,20 +1,21 @@
 /** Every 습관 with this week's 체크 and its 이어진 기록 (DESIGN.md 「습관」), and where one is added or 다시 시작. */
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { type ReactElement, useState } from "react";
-import { useConnection } from "~/lib/connection.tsx";
+import { type ReactElement, useRef, useState } from "react";
+import { useOutboxLock } from "~/lib/connection.tsx";
+import { localDate } from "~/lib/local-date.ts";
 import { countInWeek, goalOf, isOn, ruleNow, stoppedOn, weekDays } from "../../../convex/habit.ts";
 import type { Habit } from "../../../convex/habits.ts";
 import { HABIT_LIMIT } from "../../../convex/limits.ts";
 import { WEEKDAYS } from "../calendar/month.ts";
+import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { Icon } from "../layout/icons.tsx";
 import { Loading, RowsShape } from "../layout/loading.tsx";
-import { FOCUS_RING } from "../layout/ui.ts";
+import { BUTTON, FOCUS_RING } from "../layout/ui.ts";
 import { dayLabel } from "../sidebar/day-label.ts";
 import { HabitDialog } from "./HabitDialog.tsx";
 import { ruleText, STREAK_UNIT } from "./habit-words.ts";
-import { ResumeButton } from "./ResumeButton.tsx";
 import { StreakCount } from "./StreakCount.tsx";
 import { useHabits, useToday, useWeek } from "./use-habits.ts";
 
@@ -25,7 +26,7 @@ const MARKS = "grid shrink-0 grid-cols-[repeat(7,20px)] place-items-center mobil
 
 export function HabitList(): ReactElement {
   const habits = useHabits();
-  const { isOffline } = useConnection();
+  const title = useRef<HTMLHeadingElement>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [showsStopped, setShowsStopped] = useState(false);
   const kept = habits?.filter((habit) => stoppedOn(habit) === undefined) ?? [];
@@ -34,21 +35,24 @@ export function HabitList(): ReactElement {
   return (
     <>
       <header className="mb-[24px]">
-        <h1 className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] mobile:text-[26px]">습관</h1>
+        <h1
+          ref={title}
+          tabIndex={-1}
+          className="text-[32px] leading-[1.25] font-bold tracking-[-0.025em] outline-none mobile:text-[26px]"
+        >
+          습관
+        </h1>
         <p className="mt-[6px] text-[13px] leading-[1.5] text-muted">
           {kept.length > 0
             ? `${kept.length}개 · 누르면 기록이 열립니다`
             : "날마다, 또는 일주일에 몇 번 할 일을 오늘 화면에서 체크합니다."}
         </p>
       </header>
-      {habits === undefined &&
-        (isOffline ? (
-          <p className="text-[14px] text-muted">이 기기에서 연 적이 없어 연결되면 보입니다.</p>
-        ) : (
-          <Loading>
-            <RowsShape />
-          </Loading>
-        ))}
+      {habits === undefined && (
+        <Loading>
+          <RowsShape />
+        </Loading>
+      )}
       {habits !== undefined && kept.length === 0 && (
         <p className="mb-[16px] text-[14px] text-muted">
           아직 습관이 없습니다. 하나 더하면 오늘 화면의 제목 아래에 나옵니다.
@@ -77,7 +81,10 @@ export function HabitList(): ReactElement {
             그만둔 습관
             <span className="text-[11px] font-medium">{stopped.length}</span>
           </button>
-          {showsStopped ? <Stopped habits={stopped} /> : null}
+          {showsStopped ? (
+            // The button pressed goes with its line.
+            <Stopped habits={stopped} onResumed={() => title.current?.focus()} />
+          ) : null}
         </>
       )}
       <HabitDialog open={isAdding} onOpenChange={setIsAdding} />
@@ -88,6 +95,7 @@ export function HabitList(): ReactElement {
 function Kept({ habits }: { habits: Habit[] }): ReactElement {
   const today = useToday();
   const { keyOf } = useNewIds();
+  const week = useWeek(today);
   const days = weekDays(today);
   return (
     <div className={BOX}>
@@ -109,7 +117,7 @@ function Kept({ habits }: { habits: Habit[] }): ReactElement {
       <ul aria-label="습관">
         {habits.map((habit) => (
           <li key={keyOf(habit._id)} className="border-t">
-            <Line habit={habit} today={today} />
+            <Line habit={habit} today={today} checked={week?.(habit)} />
           </li>
         ))}
       </ul>
@@ -117,8 +125,15 @@ function Kept({ habits }: { habits: Habit[] }): ReactElement {
   );
 }
 
-function Line({ habit, today }: { habit: Habit; today: string }): ReactElement {
-  const checked = useWeek(today)?.(habit);
+function Line({
+  habit,
+  today,
+  checked,
+}: {
+  habit: Habit;
+  today: string;
+  checked: ReadonlySet<string> | undefined;
+}): ReactElement {
   return (
     <Link
       to="/habits/$habitId"
@@ -131,9 +146,11 @@ function Line({ habit, today }: { habit: Habit; today: string }): ReactElement {
           <Mark key={day} isDone={checked?.has(day) ?? false} isToCome={day > today || !isOn(habit, day)} />
         ))}
       </span>
-      <span className="sr-only">
-        이번 주 {goalOf(habit, today)}번 중 {checked ? countInWeek(checked, today) : 0}번
-      </span>
+      {checked ? (
+        <span className="sr-only">
+          이번 주 {goalOf(habit, today)}번 중 {countInWeek(habit, checked, today)}번
+        </span>
+      ) : null}
       <span className="w-[84px] text-right text-[13px] leading-[1.45] whitespace-nowrap tabular-nums mobile:flex mobile:w-[44px] mobile:flex-col">
         <span className="mr-[6px] text-[12px] text-muted mobile:mr-0">이어짐</span>
         <StreakCount habit={habit} today={today}>
@@ -177,8 +194,10 @@ function Named({ habit }: { habit: Habit }): ReactElement {
   );
 }
 
-function Stopped({ habits }: { habits: Habit[] }): ReactElement {
+function Stopped({ habits, onResumed }: { habits: Habit[]; onResumed: () => void }): ReactElement {
   const { keyOf } = useNewIds();
+  const { outbox } = useDrafts();
+  const lock = useOutboxLock();
   return (
     <ul aria-label="그만둔 습관" className={BOX}>
       {habits.map((habit) => (
@@ -190,7 +209,17 @@ function Stopped({ habits }: { habits: Habit[] }): ReactElement {
           >
             <Named habit={habit} />
           </Link>
-          <ResumeButton habit={habit} />
+          <button
+            type="button"
+            onClick={() => {
+              outbox.changeHabit(habit, { isStopped: false }, localDate(new Date()));
+              onResumed();
+            }}
+            {...lock}
+            className={BUTTON}
+          >
+            다시 시작
+          </button>
         </li>
       ))}
     </ul>

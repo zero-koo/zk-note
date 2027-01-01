@@ -131,8 +131,8 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
         ? trashNote({ key: edit.key, noteId: edit.noteId, to: edit.to })
         : trashTask({ key: edit.key, taskId: edit.taskId, to: edit.to }),
     newHabit: ({ key, habit, today }) => createHabit({ key, ...habit, today }),
-    habit: ({ habitId, change, today }) => changeHabit({ habitId, ...change, today }),
-    habitCheck: ({ habitId, date, isDone }) => setHabitCheck({ habitId, date, isDone }),
+    habit: ({ key, habitId, change, today }) => changeHabit({ key, habitId, ...change, today }),
+    habitCheck: ({ key, habitId, date, isDone }) => setHabitCheck({ key, habitId, date, isDone }),
   };
 }
 

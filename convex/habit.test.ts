@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changedHabit,
+  countInWeek,
   goalOf,
   type HabitRule,
   type HabitValues,
@@ -60,6 +61,22 @@ describe("the days a 습관 is on", () => {
     expect(changedHabit(stopped, { isStopped: true }, "2026-12-30")).toEqual(stopped);
     expect(changedHabit(stopped, { isStopped: false }, TODAY)).toEqual(habit);
     expect(changedHabit(habit, { isStopped: false }, TODAY)).toEqual(habit);
+  });
+});
+
+describe("a week", () => {
+  it("counts only the days of the rule, unless any day will do", () => {
+    const habit = made({ kind: "days", days: [1, 3, 5] });
+    const offDays = new Set(["2026-12-14", "2026-12-15", "2026-12-17"]);
+    expect(countInWeek(habit, offDays, "2026-12-14")).toBe(1);
+    expect(isFilled(habit, offDays, "2026-12-14")).toBe(false);
+    expect(countInWeek(made(thrice), offDays, "2026-12-14")).toBe(3);
+  });
+
+  it("does not count past what it asks for, when 그만둔 in the middle of it", () => {
+    const stopped = changedHabit(made(DAILY), { isStopped: true }, TODAY);
+    const checked = new Set(["2026-12-20", "2026-12-21", "2026-12-22", TODAY]);
+    expect([countInWeek(stopped, checked, TODAY), goalOf(stopped, TODAY)]).toEqual([3, 3]);
   });
 });
 

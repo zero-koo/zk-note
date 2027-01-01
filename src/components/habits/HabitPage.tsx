@@ -3,20 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { useConnection, useOutboxLock } from "~/lib/connection.tsx";
-import {
-  countInWeek,
-  goalOf,
-  type HabitRule,
-  isFilled,
-  isKept,
-  ruleNow,
-  startOf,
-  stoppedOn,
-  weekDays,
-} from "../../../convex/habit.ts";
+import { countInWeek, goalOf, type HabitRule, isFilled, isKept, ruleNow, startOf, stoppedOn } from "../../../convex/habit.ts";
 import type { Habit } from "../../../convex/habits.ts";
 import { addDays } from "../../../convex/taskRepeat.ts";
-import { addMonths, monthOf, titleOf, WEEKDAYS } from "../calendar/month.ts";
+import { addMonths, monthGrid, monthOf, titleOf, WEEKDAYS } from "../calendar/month.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
 import { Icon } from "../layout/icons.tsx";
@@ -26,13 +16,11 @@ import { BACK_LINK, BUTTON, FOCUS_RING, ICON_BUTTON } from "../layout/ui.ts";
 import { dayLabel, dayTitle } from "../sidebar/day-label.ts";
 import { HabitDialog } from "./HabitDialog.tsx";
 import { ruleText, STREAK_UNIT } from "./habit-words.ts";
-import { ResumeButton } from "./ResumeButton.tsx";
 import { StreakCount } from "./StreakCount.tsx";
 import { useChecksOf, useHabits, useToday, useWeek } from "./use-habits.ts";
 
 export function HabitPage({ habitId }: { habitId: string }): ReactElement {
   const habits = useHabits();
-  const { isOffline } = useConnection();
   const { idOf } = useNewIds();
   const habit = habits?.find(({ _id }) => _id === idOf(habitId));
   return (
@@ -43,26 +31,25 @@ export function HabitPage({ habitId }: { habitId: string }): ReactElement {
       </Link>
       {habit ? <Record habit={habit} /> : null}
       {habits !== undefined && !habit && <p className="text-muted">이 습관을 찾을 수 없습니다.</p>}
-      {habits === undefined &&
-        (isOffline ? (
-          <p className="text-muted">이 기기에서 연 적이 없어 연결되면 보입니다.</p>
-        ) : (
-          <Loading>
-            <RowsShape />
-          </Loading>
-        ))}
+      {habits === undefined && (
+        <Loading>
+          <RowsShape />
+        </Loading>
+      )}
     </>
   );
 }
 
 function Record({ habit }: { habit: Habit }): ReactElement {
+  const { outbox } = useDrafts();
+  const lock = useOutboxLock();
   const today = useToday();
   const [isEditing, setIsEditing] = useState(false);
   /** A day of the month on screen. */
   const [shown, setShown] = useState(today);
   const until = stoppedOn(habit);
   const weeks = weeksOf(shown);
-  const checked = useChecksOf(habit._id, { from: weeks[0][0], to: addDays(weeks[0][0], weeks.length * 7 - 1) });
+  const checked = useChecksOf(habit, today, { from: weeks[0][0], to: addDays(weeks[0][0], weeks.length * 7 - 1) });
   const thisWeek = useWeek(today)?.(habit);
   const inMonth = [...(checked ?? [])].filter((day) => monthOf(day) === monthOf(shown)).length;
   return (
@@ -72,12 +59,21 @@ function Record({ habit }: { habit: Habit }): ReactElement {
           <h1 className="min-w-0 flex-1 text-[32px] leading-[1.25] font-bold tracking-[-0.025em] break-keep wrap-anywhere mobile:text-[26px]">
             {habit.name}
           </h1>
+          {/* One button for both, so that it keeps the focus as the 습관 is 그만둔 and 다시 시작. */}
           {until === undefined ? (
-            <button type="button" onClick={() => setIsEditing(true)} className={BUTTON}>
+            <button key="act" type="button" onClick={() => setIsEditing(true)} className={BUTTON}>
               고치기
             </button>
           ) : (
-            <ResumeButton habit={habit} />
+            <button
+              key="act"
+              type="button"
+              onClick={() => outbox.changeHabit(habit, { isStopped: false }, today)}
+              {...lock}
+              className={BUTTON}
+            >
+              다시 시작
+            </button>
           )}
         </div>
         <p className="mt-[6px] text-[13px] leading-[1.5] text-muted">
@@ -87,8 +83,12 @@ function Record({ habit }: { habit: Habit }): ReactElement {
       </header>
       <dl className="mb-[28px] grid grid-cols-3 divide-x border-y">
         <Stat name="이번 주">
-          {thisWeek ? countInWeek(thisWeek, today) : ""}
-          <Small>/{goalOf(habit, today)}번</Small>
+          {thisWeek ? (
+            <SaidAs label={`${goalOf(habit, today)}번 중 ${countInWeek(habit, thisWeek, today)}번`}>
+              {countInWeek(habit, thisWeek, today)}
+              <Small>/{goalOf(habit, today)}번</Small>
+            </SaidAs>
+          ) : null}
         </Stat>
         <Stat name="이어짐" about={aboutStreak(ruleNow(habit))}>
           <StreakCount habit={habit} today={today}>
@@ -134,13 +134,13 @@ function Stat({ name, about, children }: { name: string; about?: string; childre
 
 /** The weeks that have a day of the month of `date`, Sunday first. */
 function weeksOf(date: string): string[][] {
-  const first = `${monthOf(date)}-01`;
+  const days = monthGrid(date);
   return [0, 7, 14, 21, 28, 35]
-    .map((days) => weekDays(addDays(first, days)))
+    .map((from) => days.slice(from, from + 7))
     .filter((week) => week.some((day) => monthOf(day) === monthOf(date)));
 }
 
-const WEEK = "grid grid-cols-[repeat(7,1fr)_56px] mobile:grid-cols-[repeat(7,1fr)_36px]";
+const WEEK = "grid grid-cols-[repeat(7,1fr)_56px] mobile:grid-cols-[repeat(7,1fr)_32px]";
 
 function Month({
   habit,
@@ -182,7 +182,8 @@ function Month({
           <Icon name="chevronRight" />
         </button>
       </div>
-      <div className="divide-y overflow-hidden rounded-xl border">
+      {/* Into the margin on a phone, for days wide enough to press. */}
+      <div className="divide-y overflow-hidden rounded-xl border mobile:-mx-[12px]">
         <div
           aria-hidden="true"
           className={`${WEEK} bg-sidebar text-center text-[12px] leading-[30px] font-semibold text-muted`}
@@ -203,9 +204,8 @@ function Month({
                   aria-label={dayTitle(day)}
                   aria-current={day === today ? "date" : undefined}
                   onClick={() => outbox.checkHabit(habit, day, !isDone)}
+                  disabled={checked === undefined || day > today || !isKept(habit, day)}
                   {...lock}
-                  // Not before the lock: a day to come cannot be pressed with the server there either.
-                  disabled={lock.disabled ?? (checked === undefined || day > today || !isKept(habit, day))}
                   className={cn(
                     "flex h-[56px] flex-col items-center gap-[2px] pt-[6px] text-[13px] leading-[20px] font-medium tabular-nums enabled:hover:bg-hover not-data-locked:disabled:font-normal not-data-locked:disabled:text-subtle not-data-locked:disabled:opacity-70 mobile:h-[52px]",
                     FOCUS_RING,
@@ -257,7 +257,7 @@ function WeekCount({
 }): ReactElement {
   const goal = goalOf(habit, week[0]);
   const isShown = checked !== undefined && goal > 0 && week[0] <= today && week.some((day) => isKept(habit, day));
-  const count = checked ? countInWeek(checked, week[0]) : 0;
+  const count = checked ? countInWeek(habit, checked, week[0]) : 0;
   return (
     <span
       className={cn(

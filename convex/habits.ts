@@ -3,12 +3,14 @@
 // 습관 and their 체크 (ADR-0061). What day it is, the device says: each function
 // takes the days it is about.
 //
-// A 체크 is told as a value, not as a turn, so the same one sent twice leaves
-// one row. `setCheck` reads the range of the 습관 and the day before it inserts,
+// A 체크 is told as a value, not as a turn, so the same day told twice leaves
+// one row. `change` and `setCheck` are applied once by key all the same: one
+// sent again days later would undo what was done since (ADR-0026). `setCheck` reads the range of the 습관 and the day before it inserts,
 // so of two devices at once Convex has one wait for the other (ADR-0002).
 
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel.js";
+import { applyOnce, type TaskResult } from "./appliedEdits.ts";
 import { assertCalendarDate } from "./dailyNotes.ts";
 import { changedHabit, type HabitRule, type HabitValues, habitChange, habitRule, newHabit, startOf } from "./habit.ts";
 import { HABIT_HISTORY_LIMIT, HABIT_LIMIT, HABIT_NAME_MAX, HABIT_RECORD_DAYS } from "./limits.ts";
@@ -76,39 +78,44 @@ export const create = ownerMutation({
   },
 });
 
+/** An answer `appliedEdits` has had all along, so that the schema from before 습관 still fits what is kept there. */
+const APPLIED: TaskResult = { status: "applied", isInTrash: false };
+
 /** A new 횟수 counts from the week of `today` on. 그만두기 and 다시 시작 are from `today` itself. */
 export const change = ownerMutation({
-  args: { habitId: v.id("habits"), today: v.string(), ...habitChange },
-  handler: async (ctx, { habitId, today, name, ...rest }): Promise<null> => {
-    const habit = await getOwned(ctx, "habits", habitId);
-    assertBegun(today);
-    const next = changedHabit(habit, { ...rest, name: name?.trim() }, today);
-    assertValues(next);
-    await ctx.db.patch(habitId, next);
-    return null;
-  },
+  args: { key: v.string(), habitId: v.id("habits"), today: v.string(), ...habitChange },
+  handler: async (ctx, { key, habitId, today, name, ...rest }): Promise<TaskResult> =>
+    await applyOnce(ctx, key, async () => {
+      const habit = await getOwned(ctx, "habits", habitId);
+      assertBegun(today);
+      const next = changedHabit(habit, { ...rest, name: name?.trim() }, today);
+      assertValues(next);
+      await ctx.db.patch(habitId, next);
+      return APPLIED;
+    }),
 });
 
 export const setCheck = ownerMutation({
-  args: { habitId: v.id("habits"), date: v.string(), isDone: v.boolean() },
-  handler: async (ctx, { habitId, date, isDone }): Promise<null> => {
-    const habit = await getOwned(ctx, "habits", habitId);
-    assertBegun(date);
-    if (date < startOf(habit)) {
-      throw new Error(`The habit had not started on ${date}`);
-    }
-    const check = await ctx.db
-      .query("habitChecks")
-      .withIndex("by_habit_and_date", (q) => q.eq("habitId", habitId).eq("date", date))
-      .unique();
-    if (isDone && check === null) {
-      await ctx.db.insert("habitChecks", { userId: ctx.owner._id, habitId, date });
-    }
-    if (!isDone && check !== null) {
-      await ctx.db.delete(check._id);
-    }
-    return null;
-  },
+  args: { key: v.string(), habitId: v.id("habits"), date: v.string(), isDone: v.boolean() },
+  handler: async (ctx, { key, habitId, date, isDone }): Promise<TaskResult> =>
+    await applyOnce(ctx, key, async () => {
+      const habit = await getOwned(ctx, "habits", habitId);
+      assertBegun(date);
+      if (date < startOf(habit)) {
+        throw new Error(`The habit had not started on ${date}`);
+      }
+      const check = await ctx.db
+        .query("habitChecks")
+        .withIndex("by_habit_and_date", (q) => q.eq("habitId", habitId).eq("date", date))
+        .unique();
+      if (isDone && check === null) {
+        await ctx.db.insert("habitChecks", { userId: ctx.owner._id, habitId, date });
+      }
+      if (!isDone && check !== null) {
+        await ctx.db.delete(check._id);
+      }
+      return APPLIED;
+    }),
 });
 
 const rowsOf = async (ctx: Reader) =>

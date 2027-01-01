@@ -6,8 +6,9 @@
 
 import { type Browser, expect, type Page } from "@playwright/test";
 import { addDays } from "../convex/taskRepeat.ts";
-import { allSent, untilKept } from "./device-cache.ts";
+import { allSent, drafts, untilKept } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
+import { expectNoFaults } from "./layout.ts";
 import { ask, body, untilWritable } from "./notes.ts";
 import { signIn, type User } from "./sign-in.ts";
 
@@ -28,6 +29,9 @@ async function made(page: Page, name: string, ago = 0): Promise<string> {
   const args = { key: name, name, icon: "book", rule: { kind: "daily" }, today: addDays(await today(page), -ago) };
   return (await ask(page, "mutation", "habits:create", args)) as string;
 }
+
+/** An edit is on disk a moment after it shows, and until then is lost with the page. */
+const untilOnDisk = (page: Page, count: number) => expect.poll(async () => (await drafts(page)).length).toBe(count);
 
 async function elsewhere(browser: Browser, user: User): Promise<Page> {
   const other = await (await browser.newContext()).newPage();
@@ -62,44 +66,42 @@ test("습관이 없으면 오늘 화면에 없고, 이름만 넣어 더하면 �
 });
 
 test("기록에서 지난 날을 고치고, 횟수를 바꾸고, 그만두었다 다시 시작한다", async ({ page, user }) => {
+  // In the middle of a month, and of a week, so that all of it is on one screen.
+  await page.clock.install({ time: new Date("2026-12-23T12:00:00") });
   await signIn(page, user);
-  await made(page, "책 읽기", 2);
+  const habitId = await made(page, "책", 2);
   await row(page).getByRole("link", { name: "기록" }).click();
-  await page.getByRole("link", { name: /책 읽기/u }).click();
+  await page.getByRole("link", { name: /책/u }).click();
   const stat = (name: string) => page.locator("dl > div").filter({ hasText: name });
   await expect(stat("이어짐")).toContainText("–");
 
-  const date = await today(page);
-  const record = page.getByRole("region", { name: "달마다의 기록" });
-  const day = async (ago: number) => {
-    const [year, month, dayOfMonth] = addDays(date, -ago).split("-").map(Number);
-    const title = `${year}년 ${month}월`;
-    // All of them are in this month or the one before.
-    const isBefore = !date.startsWith(addDays(date, -ago).slice(0, 7));
-    if ((await record.getByRole("heading").textContent()) !== title) {
-      await record.getByRole("button", { name: isBefore ? "이전 달" : "다음 달" }).click();
-    }
-    await expect(record.getByRole("heading")).toHaveText(title);
-    return record.getByRole("button", { name: new RegExp(`(^| )${month}월 ${dayOfMonth}일 `, "u") });
-  };
-  for (const ago of [0, 1, 2]) {
-    await (await day(ago)).click();
+  const day = (date: number) => page.getByRole("button", { name: new RegExp(`(^| )12월 ${date}일 `, "u") });
+  for (const date of [23, 22, 21]) {
+    await day(date).click();
   }
   await expect(stat("이어짐")).toContainText("3일");
-  await (await day(1)).click();
+  await day(22).click();
   await expect(stat("이어짐")).toContainText("1일");
-  await expect(await day(3)).toBeDisabled();
+  await expect(day(20)).toBeDisabled();
 
   await page.getByRole("button", { name: "고치기" }).click();
   const form = page.getByRole("dialog", { name: "습관 고치기" });
+  // Named elsewhere meanwhile, which saving the 횟수 leaves as it is.
+  await ask(page, "mutation", "habits:change", { key: "elsewhere", habitId, today: "2026-12-23", name: "책 읽기" });
+  await expect(page.locator("h1")).toHaveText("책 읽기");
   await form.getByRole("button", { name: "일주일에 몇 번" }).click();
   await form.getByRole("button", { name: "2번" }).click();
   await form.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText(/^일주일에 2번 · /u)).toBeVisible();
+  await allSent(page);
+  await expect(page.getByRole("heading", { name: "책 읽기" })).toBeVisible();
 
   await page.getByRole("button", { name: "고치기" }).click();
   await form.getByRole("button", { name: "그만두기" }).click();
   await expect(page.getByText(/에 그만둠$/u)).toBeVisible();
+  // The button pressed next is where the keyboard already is.
+  await expect(page.getByRole("button", { name: "다시 시작" })).toBeFocused();
+  await allSent(page);
   await page.goto("/daily");
   await expect(body(page)).toBeVisible();
   await expect(row(page)).toHaveCount(0);
@@ -107,6 +109,8 @@ test("기록에서 지난 날을 고치고, 횟수를 바꾸고, 그만두었다
   await page.goto("/habits");
   await page.getByRole("button", { name: /^그만둔 습관/u }).click();
   await page.getByRole("button", { name: "다시 시작" }).click();
+  await expect(page.getByRole("heading", { name: "습관", exact: true })).toBeFocused();
+  await allSent(page);
   await page.goto("/daily");
   await expect(habit(page, /^책 읽기, 이번 주 2번 중/u)).toBeVisible();
 });
@@ -135,9 +139,11 @@ test("연결이 끊긴 채 더하고 고치고 체크한 것이 다시 열어도
   await form.getByLabel("이름").fill("천천히 달리기");
   await form.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "천천히 달리기" })).toBeVisible();
+  await untilOnDisk(page, 3);
   await page.goto("/daily");
   await habit(page, "천천히 달리기").click();
   await expect(row(page)).toContainText("2개 함");
+  await untilOnDisk(page, 4);
   await page.reload();
   await expect(row(page)).toContainText("2개 함");
 
@@ -149,7 +155,12 @@ test("연결이 끊긴 채 더하고 고치고 체크한 것이 다시 열어도
   await expect(row(page)).toContainText("2개 함");
 });
 
-test("두 기기가 끊긴 채 같은 날을 체크하면 하나로 남고, 푼 것도 서로 보인다", async ({ page, user, network, browser }) => {
+test("끊긴 기기와 다른 기기에서 같은 날을 체크하면 하나로 남고, 푼 것도 서로 보인다", async ({
+  page,
+  user,
+  network,
+  browser,
+}) => {
   await signIn(page, user);
   const habitId = await made(page, "책 읽기");
   await expect(habit(page, "책 읽기")).toBeVisible();
@@ -185,6 +196,11 @@ test("서버에 습관의 함수가 아직 없으면 습관만 없고 노트는 
   await expect(page.getByRole("alert")).toContainText("이 화면을 열지 못했습니다");
 });
 
+const PHONES = [
+  [360, 780],
+  [390, 844],
+] as const;
+
 test.describe("휴대폰", () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -200,9 +216,15 @@ test.describe("휴대폰", () => {
     await expect(row(page).getByRole("button")).toHaveCount(9);
     const name = habit(page, long).getByText(long);
     expect((await name.boundingBox())!.height).toBeLessThanOrEqual(34);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoFaults(page, "습관 아홉", PHONES);
     await row(page).getByRole("link", { name: "기록" }).click();
+    await expect(page.getByRole("link", { name: new RegExp(long, "u") })).toBeVisible();
+    await expectNoFaults(page, "습관 목록", PHONES);
     await page.getByRole("link", { name: new RegExp(long, "u") }).click();
     await expect(page.getByRole("heading", { name: long })).toBeVisible();
+    await expectNoFaults(page, "습관의 기록", PHONES);
+    await page.getByRole("button", { name: "고치기" }).click();
+    await expect(page.getByRole("dialog", { name: "습관 고치기" })).toBeVisible();
+    await expectNoFaults(page, "습관 고치기", PHONES);
   });
 });

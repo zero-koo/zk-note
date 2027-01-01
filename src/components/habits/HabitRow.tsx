@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { ReactElement } from "react";
 import { useOutboxLock } from "~/lib/connection.tsx";
-import { countInWeek, isOn, ruleOn, stoppedOn, weekStart } from "../../../convex/habit.ts";
+import { countInWeek, isOn, ruleOn, startOf, stoppedOn, weekStart } from "../../../convex/habit.ts";
 import type { Habit } from "../../../convex/habits.ts";
 import { useDrafts } from "../drafts/drafts-context.ts";
 import { useNewIds } from "../drafts/new-ids.ts";
@@ -45,7 +45,7 @@ function Discs({ date, today }: { date: string; today: string }): ReactElement |
   const shown = habits.filter((habit) => isOn(habit, date));
   const isToday = date === today;
   // A day that no 습관 is of stays as it was before there were any.
-  const isOfSome = habits.some((habit) => stoppedOn(habit) === undefined && habit.spans[0].from <= date);
+  const isOfSome = habits.some((habit) => stoppedOn(habit) === undefined && startOf(habit) <= date);
   if (shown.length === 0 && !isOfSome) {
     return null;
   }
@@ -97,13 +97,13 @@ function Disc({
   const isDone = checked?.has(date) ?? false;
   const rule = ruleOn(habit, date);
   const times = rule.kind === "weekly" ? rule.times : null;
-  const count = checked ? countInWeek(checked, date) : 0;
+  const count = checked ? countInWeek(habit, checked, date) : 0;
   const week = weekStart(date) === weekStart(today) ? "이번 주" : "그 주";
   return (
     <button
       type="button"
       aria-pressed={isDone}
-      aria-label={times === null ? habit.name : `${habit.name}, ${week} ${times}번 중 ${count}번`}
+      aria-label={times === null || checked === undefined ? habit.name : `${habit.name}, ${week} ${times}번 중 ${count}번`}
       title={habit.name}
       disabled={checked === undefined}
       onClick={() => outbox.checkHabit(habit, date, !isDone)}

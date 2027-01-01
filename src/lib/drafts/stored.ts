@@ -156,7 +156,13 @@ function isEdit(edit: Raw): boolean {
     case "newHabit":
       return isText(edit.habitId) && isHabit(asObject(edit.habit)) && isText(edit.today);
     case "habit":
-      return isText(edit.habitId) && isText(edit.name) && typeof edit.change === "object" && isText(edit.today);
+      return (
+        isText(edit.habitId) &&
+        isText(edit.name) &&
+        typeof edit.change === "object" &&
+        edit.change !== null &&
+        isText(edit.today)
+      );
     case "habitCheck":
       return isText(edit.habitId) && isText(edit.name) && isText(edit.date) && typeof edit.isDone === "boolean";
     case "taskTrash":
