@@ -1,0 +1,7 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+body { margin: 0; }
+div { display: flex; gap: 40px; width: max-content; padding: 28px 40px 40px; background: #e8e8ec; color: #1a1b1f; font: 22px/1.4 "Pretendard Variable", sans-serif; }
+figure { margin: 0; }
+figcaption { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+b { padding: 2px 14px; border-radius: 8px; background: #1a1b1f; color: #fff; font-size: 26px; }
+img { display: block; width: 390px; border-radius: 10px; }
