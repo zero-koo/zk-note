@@ -56,6 +56,9 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
   const trashTask = useKeptMutation(api.taskEdits.applyTrash);
   const generateUploadUrl = useKeptMutation(api.attachments.generateUploadUrl);
   const createAttachment = useKeptMutation(api.attachments.applyCreate);
+  const createHabit = useKeptMutation(api.habits.create);
+  const changeHabit = useKeptMutation(api.habits.change);
+  const setHabitCheck = useKeptMutation(api.habits.setCheck);
   const files = useAttachmentFiles();
   const keep = useKeep();
   const standIn = useStandIn();
@@ -127,6 +130,9 @@ function useSendEdit(): Omit<SendEdit, "onCopied"> {
       edit.kind === "noteTrash"
         ? trashNote({ key: edit.key, noteId: edit.noteId, to: edit.to })
         : trashTask({ key: edit.key, taskId: edit.taskId, to: edit.to }),
+    newHabit: ({ key, habit, today }) => createHabit({ key, ...habit, today }),
+    habit: ({ key, habitId, change, today }) => changeHabit({ key, habitId, ...change, today }),
+    habitCheck: ({ key, habitId, date, isDone }) => setHabitCheck({ key, habitId, date, isDone }),
   };
 }
 
@@ -224,6 +230,7 @@ const LANDED: Record<MadeTable, (id: string) => [FunctionReference<"query">, obj
     [api.tasks.lookup, { taskIds: [id] }],
   ],
   attachments: (id) => [[api.attachments.get, { attachmentId: id }]],
+  habits: () => [[api.habits.list, {}]],
 };
 
 /** Lays the unsent edits over every query read inside, and the files not uploaded yet over those kept. */

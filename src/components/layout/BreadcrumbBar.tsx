@@ -26,7 +26,7 @@ import { FOCUS_RING, ICON_BUTTON } from "./ui.ts";
 /** `to` is the screen this one belongs to: a list, the 휴지통 or the 설정. */
 interface Parent {
   name: string;
-  to?: "/tasks" | "/projects" | "/notes/trash" | "/settings" | "/templates";
+  to?: "/tasks" | "/projects" | "/notes/trash" | "/settings" | "/templates" | "/habits";
 }
 /** `icon` is the dot of a 프로젝트. `current` is "" only until it is known. */
 interface Crumbs {
@@ -39,6 +39,7 @@ const TASKS: Parent = { name: "태스크", to: "/tasks" };
 const PROJECTS: Parent = { name: "프로젝트", to: "/projects" };
 const TRASH: Parent = { name: "휴지통", to: "/notes/trash" };
 const TEMPLATES: Parent = { name: "템플릿", to: "/templates" };
+const HABITS: Parent = { name: "습관", to: "/habits" };
 const MISSING = "찾을 수 없음";
 
 export function BreadcrumbBar({
@@ -192,6 +193,7 @@ function useCrumbs(screen: Screen): Crumbs {
   const task = useQuery(api.tasks.get, screen.kind === "task" ? { taskId: screen.taskId } : "skip");
   const projects = useQuery(api.projects.list, screen.kind === "project" ? {} : "skip");
   const templates = useQuery(api.noteTemplates.list, screen.kind === "template" ? {} : "skip");
+  const habits = useQuery(api.habits.list, screen.kind === "habit" ? {} : "skip");
   const tag = useOpenTag();
 
   switch (screen.kind) {
@@ -245,6 +247,12 @@ function useCrumbs(screen: Screen): Crumbs {
         icon: project && <ProjectIcon color={project.color} size={12} />,
         current: project?.name ?? MISSING,
       };
+    }
+    case "habits":
+      return { current: "습관" };
+    case "habit": {
+      const habit = habits?.find(({ _id }) => _id === idOf(screen.habitId));
+      return { parent: HABITS, current: habit?.name ?? (habits === undefined ? "" : MISSING) };
     }
     case "calendar":
       return { current: "캘린더" };

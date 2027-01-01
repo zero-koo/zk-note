@@ -153,12 +153,26 @@ function isEdit(edit: Raw): boolean {
       );
     case "noteTrash":
       return isText(edit.noteId) && isText(asObject(edit.note)._id) && isText(asObject(edit.note).title) && isTrashing(edit);
+    case "newHabit":
+      return isText(edit.habitId) && isHabit(asObject(edit.habit)) && isText(edit.today);
+    case "habit":
+      return (
+        isText(edit.habitId) &&
+        isText(edit.name) &&
+        typeof edit.change === "object" &&
+        edit.change !== null &&
+        isText(edit.today)
+      );
+    case "habitCheck":
+      return isText(edit.habitId) && isText(edit.name) && isText(edit.date) && typeof edit.isDone === "boolean";
     case "taskTrash":
       return isText(edit.taskId) && isTask(asObject(edit.task)) && isTrashing(edit);
     default:
       return false;
   }
 }
+
+const isHabit = ({ name, icon, rule }: Raw) => isText(name) && isText(icon) && isText(asObject(rule).kind);
 
 const isTrashing = ({ to, at }: Raw) => typeof to === "boolean" && typeof at === "number";
 

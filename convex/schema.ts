@@ -12,6 +12,7 @@ import { botActivityValidator, callFailureValidator } from "./chatStatus.ts";
 import { criterionValidator } from "./criterion.ts";
 import { googleEventValidator } from "./googleEvent.ts";
 import { googleAnswerValidator, googleStateValidator } from "./googleState.ts";
+import { habitValues } from "./habit.ts";
 import { imageSizeValidator } from "./imageSize.ts";
 import { bodyAuthorValidator } from "./keptVersions.ts";
 import { projectColorValidator } from "./projectColors.ts";
@@ -374,6 +375,23 @@ export default defineSchema({
   })
     .index("by_user_and_order", ["userId", "sortOrder"])
     .index("by_target", ["targetId"]),
+
+  // habits.ts, ADR-0061. None is ever deleted: one that is 그만둔 has a span that ended.
+  habits: defineTable({
+    userId: v.id("users"),
+    // The edit that made it, so that one sent twice makes one.
+    key: v.string(),
+    ...habitValues,
+  }).index("by_user", ["userId"]),
+
+  // One per 습관 and day it was done on. Undone, the row is gone.
+  habitChecks: defineTable({
+    userId: v.id("users"),
+    habitId: v.id("habits"),
+    date: v.string(), // the 사용자's YYYY-MM-DD
+  })
+    .index("by_user_and_date", ["userId", "date"])
+    .index("by_habit_and_date", ["habitId", "date"]),
 
   // The shapes a 노트 can start in (noteTemplates.ts, ADR-0046). No checkbox
   // in one has a 태스크.

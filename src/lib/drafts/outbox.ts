@@ -41,6 +41,7 @@ import type {
   TitleResult,
   TrashResult,
 } from "../../../convex/appliedEdits.ts";
+import type { HabitChange, NewHabitValues } from "../../../convex/habit.ts";
 import type { ImageSize } from "../../../convex/imageSize.ts";
 import { BODY_MAX_BYTES, docBytes, docTaskIds, parseDoc } from "../../../convex/noteDoc.ts";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange.ts";
@@ -53,6 +54,8 @@ import {
   type DetailEdit,
   type Duplicate,
   type Edit,
+  type HabitCheck,
+  type HabitEdit,
   type InProject,
   isAnswered,
   isMaking,
@@ -65,6 +68,7 @@ import {
   type NewAttachment,
   type NewDay,
   type NewEdit,
+  type NewHabit,
   type NewNote,
   type NewTask,
   type NewTaskValues,
@@ -113,6 +117,9 @@ export interface SendEdit {
   move: (edit: MoveEdit & { key: string }) => Promise<MoveResult>;
   noteProject: (edit: NoteProjectEdit & { key: string }) => Promise<NoteProjectResult>;
   trash: (edit: TrashEdit & { key: string }) => Promise<TrashResult>;
+  newHabit: (edit: NewHabit & { key: string }) => Promise<Id<"habits">>;
+  habit: (edit: HabitEdit & { key: string }) => Promise<unknown>;
+  habitCheck: (edit: HabitCheck & { key: string }) => Promise<unknown>;
   /** Tell of a 충돌 사본 no open editor has told of. */
   onCopied: (copyId: Id<"notes">, reason: CopyReason) => void;
 }
@@ -174,6 +181,10 @@ export interface Outbox {
   /** To the 휴지통, or (`to` is false) back from it. */
   trashNote: (note: TrashedNote, to: boolean) => void;
   trashTask: (task: TrashedTask, to: boolean) => void;
+  /** One that starts `today`. Answers with its local id. */
+  makeHabit: (habit: NewHabitValues, today: string) => Id<"habits">;
+  changeHabit: (habit: { _id: Id<"habits">; name: string }, change: HabitChange, today: string) => void;
+  checkHabit: (habit: { _id: Id<"habits">; name: string }, date: string, isDone: boolean) => void;
   /** The real id of what `id` stands for, or `id` itself: what it is, as far as is known here. */
   idOf: <T extends string>(id: T) => T;
   /** Whether the 사용자 gave up what `id` stands for before the server had made it. It never will be. */
@@ -280,6 +291,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
   let unsent: Unsent = {
     ...{ titles: new Map(), taskChanges: [], names, arriving: [] },
     ...{ made: new Map(), moves: new Map(), noteProjects: new Map(), trashes: new Map() },
+    ...{ habits: new Map(), habitChecks: new Map() },
   };
   const givenUp = new Set<string>();
   let isStopped = false;
@@ -295,6 +307,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
     const moves = new Map<string, MoveEdit>();
     const noteProjects = new Map<string, NoteProjectEdit>();
     const trashes = new Map<string, TrashEdit>();
+    const habits = new Map<string, HabitEdit>();
+    const habitChecks = new Map<string, HabitCheck>();
     const written = new Set<string>();
     const bodies: BodyEdit[] = [];
     for (const { key, edit, trouble } of entries) {
@@ -329,6 +343,12 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       if (edit.kind === "noteTrash" || edit.kind === "taskTrash") {
         trashes.set(subjectOf(edit), edit);
       }
+      if (edit.kind === "habit") {
+        habits.set(key, edit);
+      }
+      if (edit.kind === "habitCheck") {
+        habitChecks.set(slotOf(edit), edit);
+      }
     }
     if (!isSameMap(nextDetails, details)) {
       details = nextDetails;
@@ -343,6 +363,8 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       moves: isSameMap(moves, unsent.moves) ? unsent.moves : moves,
       noteProjects: isSameMap(noteProjects, unsent.noteProjects) ? unsent.noteProjects : noteProjects,
       trashes: isSameMap(trashes, unsent.trashes) ? unsent.trashes : trashes,
+      habits: isSameMap(habits, unsent.habits) ? unsent.habits : habits,
+      habitChecks: isSameMap(habitChecks, unsent.habitChecks) ? unsent.habitChecks : habitChecks,
       arriving: isSameList(arriving, unsent.arriving) ? unsent.arriving : arriving,
     };
     if (Object.entries(next).some(([part, value]) => unsent[part as keyof Unsent] !== value)) {
@@ -633,6 +655,16 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
         const result = await send.noteProject({ key, ...edit });
         return () => projectAnswered(entry, result);
       }
+      case "newHabit": {
+        const habitId = await send.newHabit({ key, ...edit });
+        return () => madeAnswered(entry, edit, habitId, []);
+      }
+      case "habit":
+        await send.habit({ key, ...edit });
+        return () => remove(entry);
+      case "habitCheck":
+        await send.habitCheck({ key, ...edit });
+        return () => remove(entry);
       case "noteTrash":
       case "taskTrash": {
         const { status } = await send.trash({ key, ...edit });
@@ -954,7 +986,7 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
    * Put `edit` behind the last one of the same value, or in its place where
    * that one has not been sent. One the server has answered gives way to it.
    */
-  function changeOnto(edit: MoveEdit | NoteProjectEdit | TrashEdit): void {
+  function changeOnto(edit: MoveEdit | NoteProjectEdit | TrashEdit | HabitEdit | HabitCheck): void {
     const waiting = last(slotOf(edit));
     if (!waiting || (waiting.isSent && !waiting.trouble)) {
       changed(add(edit));
@@ -1067,6 +1099,17 @@ export async function openOutbox(storage: DraftStorage, userId: string): Promise
       changeOnto({ kind: "noteTrash", noteId, note, to, at: Date.now(), ...(isPlaceUnknown && { isPlaceUnknown }) });
     },
     trashTask: (task, to) => changeOnto({ kind: "taskTrash", taskId: idOf(task._id), task, to, at: Date.now() }),
+    makeHabit: (habit, today) => make({ kind: "newHabit", habitId: newLocalId(), habit, today }) as Id<"habits">,
+    changeHabit({ _id, name }, change, today) {
+      const edit: HabitEdit = { kind: "habit", habitId: idOf(_id), name, change, today };
+      const waiting = last(slotOf(edit));
+      if (waiting && !isSameRun(edit, waiting.edit)) {
+        changed(add(edit));
+      } else {
+        changeOnto(edit);
+      }
+    },
+    checkHabit: ({ _id, name }, date, isDone) => changeOnto({ kind: "habitCheck", habitId: idOf(_id), name, date, isDone }),
     idOf,
     isGivenUp: (id) => givenUp.has(id),
     unsent: () => unsent,

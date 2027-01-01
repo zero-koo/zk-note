@@ -53,8 +53,10 @@ export function whenNamed<T extends string>(outbox: Outbox, id: T, ms?: number):
 export function FollowNames(): null {
   const navigate = useNavigate();
   const { idOf } = useNewIds();
-  const { noteId, taskId } = useParams({ strict: false }) as { noteId?: string; taskId?: string };
-  const id = noteId ?? taskId;
+  const { noteId, taskId, habitId } = useParams({ strict: false }) as Partial<
+    Record<"noteId" | "taskId" | "habitId", string>
+  >;
+  const id = noteId ?? taskId ?? habitId;
   const realId = id && idOf(id);
   // On the way to another screen the address is that one's already, and this one still shows.
   const isLeaving = useLocation({ select: ({ pathname }) => pathname.split("/").at(-1) !== id });
@@ -72,9 +74,11 @@ export function FollowNames(): null {
     } as const;
     if (noteId) {
       void navigate({ to: "/notes/$noteId", params: { noteId: realId }, ...stay });
+    } else if (habitId) {
+      void navigate({ to: "/habits/$habitId", params: { habitId: realId }, ...stay });
     } else {
       void navigate({ to: "/tasks/$taskId", params: { taskId: realId }, ...stay });
     }
-  }, [navigate, id, realId, noteId, isLeaving]);
+  }, [navigate, id, realId, noteId, habitId, isLeaving]);
   return null;
 }

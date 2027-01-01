@@ -28,6 +28,9 @@ export const takingAll = (answers: Partial<SendEdit> = {}): SendEdit => ({
   move: async () => ({ status: "moved" }),
   noteProject: async () => ({ status: "put" }),
   trash: async () => ({ status: "moved" }),
+  newHabit: async ({ habitId }) => madeId(habitId),
+  habit: async () => null,
+  habitCheck: async () => null,
   onCopied: () => {},
   ...answers,
 });

@@ -8,6 +8,7 @@ import { overlayOf, type Unsent, withDaysInTrash } from "../overlay.ts";
 const NOTHING: Unsent = {
   ...{ titles: new Map(), taskChanges: [], arriving: [], names: new Map() },
   ...{ made: new Map(), moves: new Map(), noteProjects: new Map(), trashes: new Map() },
+  ...{ habits: new Map(), habitChecks: new Map() },
 };
 /** With no `value`, what is asked for is made here, and the server was not asked. */
 const laid = (unsent: Partial<Unsent>, query: string, value: unknown, args = {}) =>

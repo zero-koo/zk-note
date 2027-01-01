@@ -18,6 +18,8 @@ export type Screen =
   | { kind: "projects" }
   | { kind: "project"; projectId: string }
   | { kind: "calendar" }
+  | { kind: "habits" }
+  | { kind: "habit"; habitId: string }
   | { kind: "chat" }
   | { kind: "settings" }
   | { kind: "templates" }
@@ -62,6 +64,12 @@ export function screenOf(pathname: string): Screen {
   }
   if (first === "calendar") {
     return { kind: "calendar" };
+  }
+  if (first === "habits" && second !== undefined) {
+    return { kind: "habit", habitId: decodeURIComponent(second) };
+  }
+  if (first === "habits") {
+    return { kind: "habits" };
   }
   if (first === "chat") {
     return { kind: "chat" };

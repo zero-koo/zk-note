@@ -47,6 +47,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `network.holdAnswersOnceAsked(query)` | 브라우저가 그 쿼리를 물은 때부터 서버의 답을 붙잡는다. 그 전의 답은 그대로 간다. 붙잡기 시작했는지는 `isHoldingAnswers`, 보내기는 `releaseAnswers()`. 처음 여는 태스크 목록은 `taskChanges:page` 를 묻는다 |
 | `network.unanswered` | 보냈는데 아직 답이 오지 않은 mutation 의 수. 답이 온 때부터 재는 시간을 `page.clock` 으로 넘기기 전에 0 이 되기를 기다린다 |
 | `network.refuse(mutation)` | 돌려준 함수를 부를 때까지 서버가 그 mutation 을 거절한다. 앱은 1초, 5초, 30초 뒤에 다시 보낸 다음 「확인할 것」에 남긴다. 다 기다리지 않으려면 `page.clock` 으로 넘긴다 |
+| `network.lack(file)` | 서버에 `convex/<file>.ts` 의 함수가 아직 없는 것처럼 답한다. 새 앱이 옛 서버에 닿은 것을 볼 때, 앱을 열기 전에 부른다 |
 | `network.holdMutations()` / `releaseMutations()` | 브라우저가 보내는 mutation 을 붙잡았다가 순서대로 보낸다. 저장이 서버에 닿기 전에 떠나는 것을 볼 때 쓴다. 그사이 페이지가 닫히면 보내지 않는다 |
 | `asksToLeave(page)` | 탭을 닫으려 할 때 브라우저가 떠날지 묻는지 본다. 물으면 머문다. 듣는 것이 없으면 Playwright 는 `goto` 와 `reload` 에서 저절로 떠난다. 그래서 바꾼 것을 서버가 받기 전에 부르면 잃는다. 사용자는 그때 물음을 본다 |
 | `openNewNote`, `write`, `body` | 노트를 열고 쓴다. `openNewNote` 와 `write` 는 편집기가 풀리기를 기다린다. `openNewNote` 는 전에 열려 있던 노트가 사라지기도 기다린다 |

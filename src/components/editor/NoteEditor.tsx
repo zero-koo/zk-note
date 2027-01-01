@@ -59,6 +59,9 @@ import { useNewIds } from "../drafts/new-ids.ts";
 import { EmojiList } from "../emoji/EmojiList.tsx";
 import { FINDS_EMOJI } from "../emoji/FieldEmojis.tsx";
 import { FavoriteItem } from "../favorites/FavoriteItem.tsx";
+import { HabitMenuItem } from "../habits/HabitMenuItem.tsx";
+import { HabitRow } from "../habits/HabitRow.tsx";
+import { IfServed } from "../habits/IfServed.tsx";
 import { Icon } from "../layout/icons.tsx";
 import { Loading } from "../layout/loading.tsx";
 import { SaveState } from "../layout/save-state.tsx";
@@ -224,6 +227,7 @@ function LoadedNoteEditor({
   const navigate = useNavigate();
   const { trash } = useNoteTrash();
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isAddingHabit, setIsAddingHabit] = useState(false);
   /** When the 지난 모습 put back here was saved. */
   const [restoredFrom, setRestoredFrom] = useState<number | null>(null);
   const [copyId, setCopyId] = useState<Id<"notes"> | null>(null);
@@ -582,6 +586,11 @@ function LoadedNoteEditor({
                     <Icon name="history" size={14} className="text-muted" />
                     지난 기록
                   </DropdownMenuItem>
+                  {note.isDailyNote ? (
+                    <IfServed>
+                      <HabitMenuItem onAdd={() => setIsAddingHabit(true)} />
+                    </IfServed>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <TrashNoteItem onClick={() => trash({ ...note, title: title.current })} />
                 </DropdownMenuContent>
@@ -589,6 +598,11 @@ function LoadedNoteEditor({
             )}
           </div>
           <NoteMeta note={note} />
+          {note.dailyNoteDate !== undefined && !isTrashed && (
+            <IfServed>
+              <HabitRow date={note.dailyNoteDate} isAdding={isAddingHabit} onAdding={setIsAddingHabit} />
+            </IfServed>
+          )}
         </header>
         {!isTrashed && <SaveState noteId={note._id} taskIds={taskIds} isTaskTextWaiting={isTextWaiting} />}
         {title.question ? <TitleQuestion question={title.question} /> : null}

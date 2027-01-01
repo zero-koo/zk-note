@@ -24,6 +24,7 @@ export class Network {
   #heldAnswers: (() => void)[] | null = null;
   #queryToHold: string | null = null;
   readonly #refusedMutations = new Set<string>();
+  #lacking: string | null = null;
   /** Mutations waiting to be let through, or null while they pass. */
   #heldMutations: (() => void)[] | null = null;
   /** The mutations sent so far, by name. */
@@ -146,6 +147,11 @@ export class Network {
     return () => this.#refusedMutations.delete(mutation);
   }
 
+  /** The backend is one from before it had the functions of `file`, such as "habits". Said before the browser opens the app. */
+  lack(file: string): void {
+    this.#lacking = file;
+  }
+
   /** Token refreshes fail on the network, while the socket still connects. */
   async failRefreshes(): Promise<void> {
     await this.#context.route("**/api/action", async (route) => {
@@ -174,7 +180,8 @@ export class Network {
     const server = socket.connectToServer();
     let sent = Promise.resolve();
     let sentExpiredToken = false;
-    socket.onMessage((message) => {
+    socket.onMessage((asked) => {
+      const message = this.#lacking === null ? asked : String(asked).replaceAll(`"${this.#lacking}:`, '"lacking:');
       const parsed = JSON.parse(message.toString());
       if (parsed.type === "Mutation") {
         this.mutations.push(parsed.udfPath);
