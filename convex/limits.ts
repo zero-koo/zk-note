@@ -55,6 +55,18 @@ export const CALENDAR_TASK_LIMIT = 1000;
 /** How many 노트 and 프로젝트 the 즐겨찾기 hold. */
 export const FAVORITE_LIMIT = 200;
 
+/** How many 습관 the 소유자 may have, those 그만둔 too. Times seven it is the most 체크 a 데일리 노트 reads. */
+export const HABIT_LIMIT = 100;
+
+/** How long a 습관's name may be. */
+export const HABIT_NAME_MAX = 100;
+
+/** How many times the 횟수 of one 습관 may change, and how many times it may be 그만둔: both sit in its document. */
+export const HABIT_HISTORY_LIMIT = 200;
+
+/** How many days of one 습관's 체크 a query answers: a quarter of a year. */
+export const HABIT_RECORD_DAYS = 92;
+
 /** How many 템플릿 the 소유자 may have. All are read at once, bodies too, so this times `TEMPLATE_MAX_BYTES` is what one query reads. */
 export const TEMPLATE_LIMIT = 50;
 

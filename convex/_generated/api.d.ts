@@ -46,6 +46,8 @@ import type * as googleCalendar from "../googleCalendar.js";
 import type * as googleEvent from "../googleEvent.js";
 import type * as googleJobs from "../googleJobs.js";
 import type * as googleState from "../googleState.js";
+import type * as habit from "../habit.js";
+import type * as habits from "../habits.js";
 import type * as http from "../http.js";
 import type * as imageSize from "../imageSize.js";
 import type * as keptVersions from "../keptVersions.js";
@@ -140,6 +142,8 @@ declare const fullApi: ApiFromModules<{
   googleEvent: typeof googleEvent;
   googleJobs: typeof googleJobs;
   googleState: typeof googleState;
+  habit: typeof habit;
+  habits: typeof habits;
   http: typeof http;
   imageSize: typeof imageSize;
   keptVersions: typeof keptVersions;

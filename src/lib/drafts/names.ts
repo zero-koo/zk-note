@@ -1,6 +1,6 @@
 /**
  * The ids of what was made on this device before the server gave it one
- * (ADR-0026). A 노트, 태스크 or 첨부 goes by a local id from the moment it is made:
+ * (ADR-0026). A 노트, 태스크, 첨부 or 습관 goes by a local id from the moment it is made:
  * in the URL, on the checkbox, in the block, in every edit that points at it. Once the server
  * has made it, its real id takes the place of that one everywhere.
  *
@@ -15,7 +15,7 @@ const LOCAL_ID = /local-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu;
 const QUOTED = new RegExp(`"(${LOCAL_ID.source})"`, "gu");
 
 /** The tables of what can be made here. */
-export type MadeTable = "notes" | "tasks" | "attachments";
+export type MadeTable = "notes" | "tasks" | "attachments" | "habits";
 
 export const newLocalId = <Table extends MadeTable>(): Id<Table> => `${PREFIX}${crypto.randomUUID()}` as Id<Table>;
 

@@ -207,6 +207,8 @@ zk-note/
 | `tasks` | 노트와 별개로 존재하는 할 일. `linkedNoteId` 로 노트를 가리킬 수 있다 | `userId` |
 | `taskChanges` | 태스크마다 마지막으로 바뀐 커밋의 시각. 앱이 바뀐 것만 읽게 한다. 지운 태스크의 것도 남는다 (ADR-0059) | `userId` |
 | `taskEpochs` | 바뀌면 앱이 태스크를 모두 다시 읽는 번호 (ADR-0059) | `userId` |
+| `habits` | 습관. 이름, 아이콘, 횟수의 이력, 한 동안. 그만둬도 남는다 (ADR-0061) | `userId` |
+| `habitChecks` | 습관을 한 날. 습관과 날짜마다 하나이거나 없다 (ADR-0061) | `userId` |
 | `chats` | 봇과의 대화 하나. 제목, 마지막으로 말한 시각, 끝난 답과 그것을 본 시각, 봇이 지금 하는 일 (ADR-0027, 0028) | `userId` |
 | `chatMessages` | 대화에서 오간 말. 쓴 이와 답을 받았는지 (ADR-0027) | `userId` |
 | `googleConnections` | 구글 연결 하나. 잠근 갱신 토큰과 마지막 문제 (ADR-0049) | `userId` |
@@ -427,6 +429,8 @@ await platform.saveFile("note.md", new Blob([markdown]));
   ?view=calendar    → 캘린더 뷰
   ?date=YYYY-MM-DD  → 특정 날짜 필터
 /calendar           → 캘린더(월간·주간)
+/habits             → 습관의 이번 주와 이어진 기록 (ADR-0061)
+/habits/:habitId    → 습관 하나의 기록
 /chat               → /daily 로 가면서 옆에 대화 목록을 연다 (전에 쓰던 주소)
 /chat/:chatId       → /daily 로 가면서 옆에 그 대화를 연다 (전에 쓰던 주소)
 /auth/callback      → Google OAuth 콜백 처리
@@ -688,7 +692,7 @@ Convex 의 기본 오프라인은 메모리에만 있어 앱을 끄면 사라진
 | 웹 앱의 파일 | 서비스 워커 (ADR-0031) | |
 
 - **메모리 캐시**: `~/lib/query-cache` 의 `useQuery` 가 화면을 떠난 뒤에도 구독을 5분(최대 200개) 남긴다. 캐시하지 않는 쿼리는 `useUncachedQuery` 로 읽고 이유를 억제 주석에 적는다. 로그아웃하면 모두 끊는다(ADR-0025).
-- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0038), 노트의 프로젝트(`noteProjects.apply`, ADR-0043), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`). 연결돼 있을 때도 이 길로 간다.
+- **outbox 에 담는 것**: 노트의 본문과 제목(`notes.applyBody`·`applyTitle`), 태스크의 제목·상태·기한·완료 조건(`taskEdits.apply`)과 상세(`applyDetail`), 새 노트·데일리 노트·태스크(`notes.applyCreate`, `dailyNotes.open`, `taskEdits.applyCreate`), 새 첨부(`attachments.applyCreate`), 폴더 이동(`notes.applyMove`, 화면에서는 없앴고 옛 앱이 남긴 편집만 보낸다. ADR-0038), 노트의 프로젝트(`noteProjects.apply`, ADR-0043), 휴지통과 복원(`notes.applyTrash`, `taskEdits.applyTrash`), 습관과 체크(`habits.create`·`change`·`setCheck`, ADR-0061). 연결돼 있을 때도 이 길로 간다.
 - **기기 id**: 새로 만든 것은 서버가 id 를 줄 때까지 `local-<uuid>` 를 쓴다(`src/lib/drafts/names.ts`). 그 id 를 가리키는 편집은 만드는 편집 뒤에 진짜 id 로 바꾸어 보낸다. 쿼리는 두 id 를 모두 받고, 화면은 다시 그려지지 않는다.
 - **첨부**: 파일은 다른 편집과 나란히 하나씩 올라가고, 그 첨부를 보이는 글만 기다린다. 그동안 화면은 기기의 파일을 보인다(`withUnsentFiles`).
 - **담지 않는 것**: 20MB 를 넘는 첨부, 태그의 이름 바꾸기와 지우기, 템플릿 고치기, 프로젝트 관리, 태스크의 프로젝트·종류·상위·선행 작업·링크·반복·댓글. 연결 없이 켠 화면에서는 막고 이유를 보인다.

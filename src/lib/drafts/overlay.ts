@@ -12,12 +12,16 @@
 import { type FunctionReference, type FunctionReturnType, getFunctionName } from "convex/server";
 import { api } from "../../../convex/_generated/api.js";
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
+import { changedHabit, newHabit, weekStart } from "../../../convex/habit.ts";
+import type { Habit } from "../../../convex/habits.ts";
 import { TRASH_RETENTION_MS } from "../../../convex/limits.ts";
 import { EMPTY_DOC, FIRST_VERSION } from "../../../convex/noteDoc.ts";
 import { isClosed } from "../../../convex/taskStatus.ts";
 import { NO_URL } from "../attachment-files.ts";
 import type { Overlay } from "../query-cache.tsx";
 import type {
+  HabitCheck,
+  HabitEdit,
   MoveEdit,
   NewAttachment,
   NewDay,
@@ -47,6 +51,10 @@ export interface Unsent {
   noteProjects: ReadonlyMap<string, NoteProjectEdit>;
   /** By 노트 or 태스크. */
   trashes: ReadonlyMap<string, TrashEdit>;
+  /** The changes to 습관 not yet answered for, by key, oldest first. */
+  habits: ReadonlyMap<string, HabitEdit>;
+  /** The last 체크 not yet answered for of each 습관 and day. */
+  habitChecks: ReadonlyMap<string, HabitCheck>;
   /** The 태스크 made since the app opened whose checkbox is in a 노트 body the server does not have yet. */
   arriving: readonly NewTask[];
   /** The real ids of what was made here, by local id. */
@@ -104,7 +112,7 @@ export function attachmentOf({ attachmentId: _id, fileName, mimeType, size, imag
 export const NEW_BODY = { doc: EMPTY_DOC, version: FIRST_VERSION };
 
 const madeNotes = ({ made }: Unsent): Note[] =>
-  [...made.values()].flatMap((edit) => (edit.kind === "newTask" || edit.kind === "newAttachment" ? [] : [noteOf(edit)]));
+  [...made.values()].flatMap((edit) => (edit.kind === "newNote" || edit.kind === "newDay" ? [noteOf(edit)] : []));
 
 /** A 태스크 made here, as the lists show it. */
 export function taskOf({ taskId: _id, at, task: { project, parent, status = "todo", ...values } }: NewTask): Task {
@@ -169,6 +177,30 @@ function inTrash<T extends { _id: string; deletedAt: number }, G extends { _id: 
 
 /** One made here for a day goes by another id than the server's of that day, which it becomes. */
 const byDay = ({ _id, dailyNoteDate }: Pick<TrashedNote, "_id" | "dailyNoteDate">) => dailyNoteDate ?? _id;
+
+const madeHabits = ({ made }: Unsent): Habit[] =>
+  [...made.values()].flatMap((edit) =>
+    edit.kind === "newHabit" ? [{ _id: edit.habitId, ...newHabit(edit.habit, edit.today) }] : [],
+  );
+
+/** `checks` as the 체크 not sent yet leave them, of those `isAsked`. */
+function checked<T extends { habitId: string; date: string }>(
+  checks: T[],
+  { habitChecks }: Pick<Unsent, "habitChecks">,
+  isAsked: (edit: HabitCheck) => boolean,
+): (T | HabitCheck)[] {
+  const mine = [...habitChecks.values()].filter(isAsked);
+  if (mine.length === 0) {
+    return checks;
+  }
+  const isOf = (edit: HabitCheck, { habitId, date }: T) => edit.habitId === habitId && edit.date === date;
+  return [...checks.filter((check) => !mine.some((edit) => isOf(edit, check))), ...mine.filter(({ isDone }) => isDone)];
+}
+
+type WeekChecks = FunctionReturnType<typeof api.habits.week>;
+/** What `habits:week` answers for the week that starts on `from`, with the 체크 not sent yet. */
+export const withUnsentChecks = (checks: WeekChecks, unsent: Pick<Unsent, "habitChecks">, from: string): WeekChecks =>
+  checked(checks, unsent, ({ date }) => weekStart(date) === from).map(({ habitId, date }) => ({ habitId, date }));
 
 type TrashedNotes = FunctionReturnType<typeof api.notes.trashed>;
 function notesInTrash(notes: TrashedNotes, unsent: Unsent): TrashedNotes {
@@ -378,6 +410,25 @@ const OVERLAYS = new Map([
       }
       return attachmentOf(edit);
     },
+  ),
+
+  lay(api.habits.list, (habits, unsent) =>
+    joinedBy(habits, madeHabits(unsent), byId).map((habit) =>
+      [...unsent.habits.values()]
+        .filter(({ habitId }) => habitId === habit._id)
+        .reduce((sofar, { change, today }) => ({ _id: habit._id, ...changedHabit(sofar, change, today) }), habit),
+    ),
+  ),
+  lay(api.habits.week, (checks, unsent, { from }) => withUnsentChecks(checks, unsent, from)),
+  lay(
+    api.habits.checksOf,
+    (dates, unsent, { habitId, from, to }) =>
+      checked(
+        dates.map((date) => ({ habitId, date })),
+        unsent,
+        (edit) => edit.habitId === habitId && edit.date >= from && edit.date <= to,
+      ).map(({ date }) => date),
+    () => [],
   ),
 
   // One that joins a list by an edit of its value is not in the answer to add from.

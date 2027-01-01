@@ -20,6 +20,8 @@ import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as CalendarIndexRouteImport } from './routes/calendar/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ChatChatIdRouteImport } from './routes/chat/$chatId'
+import { Route as HabitsIndexRouteImport } from './routes/habits/index'
+import { Route as HabitsHabitIdRouteImport } from './routes/habits/$habitId'
 import { Route as NotesIndexRouteImport } from './routes/notes/index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
 import { Route as NotesGraphRouteImport } from './routes/notes/graph'
@@ -85,6 +87,16 @@ const ChatIndexRoute = ChatIndexRouteImport.update({
 const ChatChatIdRoute = ChatChatIdRouteImport.update({
   id: '/chat/$chatId',
   path: '/chat/$chatId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsIndexRoute = HabitsIndexRouteImport.update({
+  id: '/habits/',
+  path: '/habits/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsHabitIdRoute = HabitsHabitIdRouteImport.update({
+  id: '/habits/$habitId',
+  path: '/habits/$habitId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
@@ -153,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
+  '/habits/$habitId': typeof HabitsHabitIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/graph': typeof NotesGraphRoute
   '/notes/trash': typeof NotesTrashRoute
@@ -162,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/calendar/': typeof CalendarIndexRoute
   '/chat/': typeof ChatIndexRoute
+  '/habits/': typeof HabitsIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/tasks/': typeof TasksIndexRoute
@@ -177,6 +191,7 @@ export interface FileRoutesByTo {
   '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
+  '/habits/$habitId': typeof HabitsHabitIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/graph': typeof NotesGraphRoute
   '/notes/trash': typeof NotesTrashRoute
@@ -186,6 +201,7 @@ export interface FileRoutesByTo {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/calendar': typeof CalendarIndexRoute
   '/chat': typeof ChatIndexRoute
+  '/habits': typeof HabitsIndexRoute
   '/notes': typeof NotesIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/tasks': typeof TasksIndexRoute
@@ -202,6 +218,7 @@ export interface FileRoutesById {
   '/write': typeof WriteRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/chat/$chatId': typeof ChatChatIdRoute
+  '/habits/$habitId': typeof HabitsHabitIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/graph': typeof NotesGraphRoute
   '/notes/trash': typeof NotesTrashRoute
@@ -211,6 +228,7 @@ export interface FileRoutesById {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/calendar/': typeof CalendarIndexRoute
   '/chat/': typeof ChatIndexRoute
+  '/habits/': typeof HabitsIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/tasks/': typeof TasksIndexRoute
@@ -228,6 +246,7 @@ export interface FileRouteTypes {
     | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
+    | '/habits/$habitId'
     | '/notes/$noteId'
     | '/notes/graph'
     | '/notes/trash'
@@ -237,6 +256,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/calendar/'
     | '/chat/'
+    | '/habits/'
     | '/notes/'
     | '/projects/'
     | '/tasks/'
@@ -252,6 +272,7 @@ export interface FileRouteTypes {
     | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
+    | '/habits/$habitId'
     | '/notes/$noteId'
     | '/notes/graph'
     | '/notes/trash'
@@ -261,6 +282,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/calendar'
     | '/chat'
+    | '/habits'
     | '/notes'
     | '/projects'
     | '/tasks'
@@ -276,6 +298,7 @@ export interface FileRouteTypes {
     | '/write'
     | '/auth/callback'
     | '/chat/$chatId'
+    | '/habits/$habitId'
     | '/notes/$noteId'
     | '/notes/graph'
     | '/notes/trash'
@@ -285,6 +308,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/calendar/'
     | '/chat/'
+    | '/habits/'
     | '/notes/'
     | '/projects/'
     | '/tasks/'
@@ -301,6 +325,7 @@ export interface RootRouteChildren {
   WriteRoute: typeof WriteRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ChatChatIdRoute: typeof ChatChatIdRoute
+  HabitsHabitIdRoute: typeof HabitsHabitIdRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
   NotesGraphRoute: typeof NotesGraphRoute
   NotesTrashRoute: typeof NotesTrashRoute
@@ -310,6 +335,7 @@ export interface RootRouteChildren {
   TemplatesTemplateIdRoute: typeof TemplatesTemplateIdRoute
   CalendarIndexRoute: typeof CalendarIndexRoute
   ChatIndexRoute: typeof ChatIndexRoute
+  HabitsIndexRoute: typeof HabitsIndexRoute
   NotesIndexRoute: typeof NotesIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
@@ -393,6 +419,20 @@ declare module '@tanstack/react-router' {
       path: '/chat/$chatId'
       fullPath: '/chat/$chatId'
       preLoaderRoute: typeof ChatChatIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/': {
+      id: '/habits/'
+      path: '/habits'
+      fullPath: '/habits/'
+      preLoaderRoute: typeof HabitsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$habitId': {
+      id: '/habits/$habitId'
+      path: '/habits/$habitId'
+      fullPath: '/habits/$habitId'
+      preLoaderRoute: typeof HabitsHabitIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notes/': {
@@ -485,6 +525,7 @@ const rootRouteChildren: RootRouteChildren = {
   WriteRoute: WriteRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ChatChatIdRoute: ChatChatIdRoute,
+  HabitsHabitIdRoute: HabitsHabitIdRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,
   NotesGraphRoute: NotesGraphRoute,
   NotesTrashRoute: NotesTrashRoute,
@@ -494,6 +535,7 @@ const rootRouteChildren: RootRouteChildren = {
   TemplatesTemplateIdRoute: TemplatesTemplateIdRoute,
   CalendarIndexRoute: CalendarIndexRoute,
   ChatIndexRoute: ChatIndexRoute,
+  HabitsIndexRoute: HabitsIndexRoute,
   NotesIndexRoute: NotesIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   TasksIndexRoute: TasksIndexRoute,

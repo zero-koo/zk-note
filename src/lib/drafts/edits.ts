@@ -5,6 +5,7 @@
 
 import type { Doc, Id } from "../../../convex/_generated/dataModel.js";
 import type { MoveResult, NoteMade, TaskMade } from "../../../convex/appliedEdits.ts";
+import type { HabitChange, NewHabitValues } from "../../../convex/habit.ts";
 import type { ImageSize } from "../../../convex/imageSize.ts";
 import { isNoChange, type TaskChange } from "../../../convex/taskChange.ts";
 import type { Status, TaskKind } from "../../../convex/taskStatus.ts";
@@ -114,7 +115,31 @@ export interface NewAttachment {
   storageId: Id<"_storage"> | null;
   at: number;
 }
-export type NewEdit = NewNote | NewDay | NewTask | NewAttachment;
+/** A 습관 that starts on `today`, the day it was made. */
+export interface NewHabit {
+  kind: "newHabit";
+  habitId: Id<"habits">;
+  habit: NewHabitValues;
+  today: string;
+}
+export type NewEdit = NewNote | NewDay | NewTask | NewAttachment | NewHabit;
+
+/** `name` is what the 습관 was called when it was changed, on the day `today`. The last to arrive stays, whoever's it is. */
+export interface HabitEdit {
+  kind: "habit";
+  habitId: Id<"habits">;
+  name: string;
+  change: HabitChange;
+  today: string;
+}
+/** The 체크 of one 습관 on one day. Here too the last to arrive stays. */
+export interface HabitCheck {
+  kind: "habitCheck";
+  habitId: Id<"habits">;
+  name: string;
+  date: string;
+  isDone: boolean;
+}
 
 /** Where a 노트 is filed. Null is root. */
 export type Place = { id: Id<"folders">; name: string } | null;
@@ -162,7 +187,8 @@ export type TrashEdit = NoteTrash | TaskTrash;
 
 export type NoteEdit = BodyEdit | TitleEdit | NewNote | NewDay | MoveEdit | NoteProjectEdit | NoteTrash;
 export type TaskEdit = ValueEdit | DetailEdit | NewTask | TaskTrash;
-export type Edit = NoteEdit | TaskEdit | NewAttachment;
+export type OfHabit = NewHabit | HabitEdit | HabitCheck;
+export type Edit = NoteEdit | TaskEdit | OfHabit | NewAttachment;
 
 /** Why an edit needs the 사용자: until then it stays here. */
 export type Trouble =
@@ -207,22 +233,30 @@ export const MAKES = {
   newDay: { id: "noteId", table: "notes" },
   newTask: { id: "taskId", table: "tasks" },
   newAttachment: { id: "attachmentId", table: "attachments" },
+  newHabit: { id: "habitId", table: "habits" },
 } as const satisfies Record<NewEdit["kind"], { id: string; table: MadeTable }>;
 export const isMaking = (edit: Edit): edit is NewEdit => edit.kind in MAKES;
 const isPlacing = (edit: Edit): edit is MoveEdit | NoteProjectEdit => edit.kind === "move" || edit.kind === "noteProject";
 const isTrashing = (edit: Edit): edit is TrashEdit => edit.kind === "noteTrash" || edit.kind === "taskTrash";
 export const isOfNote = (edit: Edit): edit is NoteEdit => "noteId" in edit && edit.kind !== "newAttachment";
 export const isOfTask = (edit: Edit): edit is TaskEdit => "taskId" in edit;
-/** The 노트, 태스크 or 첨부 an edit is of. */
+export const isOfHabit = (edit: Edit): edit is OfHabit => "habitId" in edit;
+/** The 노트, 태스크, 첨부 or 습관 an edit is of. */
 export function subjectOf(edit: Edit): string {
   if (edit.kind === "newAttachment") {
     return edit.attachmentId;
+  }
+  if (isOfHabit(edit)) {
+    return edit.habitId;
   }
   return isOfNote(edit) ? edit.noteId : edit.taskId;
 }
 
 /** What an edit is of: the one text or value it changes. */
 export function slotOf(edit: Edit): string {
+  if (edit.kind === "habitCheck") {
+    return `${edit.kind} ${edit.habitId} ${edit.date}`;
+  }
   if (edit.kind !== "task") {
     return `${edit.kind} ${subjectOf(edit)}`;
   }
@@ -252,6 +286,10 @@ export function isSameRun(next: Edit, edit: Edit): boolean {
   if (isPlacing(next) && isPlacing(edit)) {
     return next.from?.id === edit.to?.id;
   }
+  // What a 습관 is from now on depends on the day it was changed.
+  if (next.kind === "habit" && edit.kind === "habit") {
+    return next.today === edit.today;
+  }
   return !("base" in next && "base" in edit) || next.base.saveKey === edit.base.saveKey;
 }
 
@@ -270,7 +308,13 @@ export function mergedInto<E extends Edit>(next: E, edit: Edit): E | null {
   if (edit.kind === "noteTrash" && edit.isPlaceUnknown) {
     return { ...next, isPlaceUnknown: true };
   }
+  if (next.kind === "habit" && edit.kind === "habit") {
+    return { ...next, name: edit.name, change: { ...edit.change, ...next.change } };
+  }
   // There and back again.
+  if (next.kind === "habitCheck" && edit.kind === "habitCheck") {
+    return next.isDone === edit.isDone ? next : null;
+  }
   if (isTrashing(next) && isTrashing(edit)) {
     return next.to === edit.to ? next : null;
   }

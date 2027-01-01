@@ -12,6 +12,7 @@ import {
   type Edit,
   type InProject,
   isMaking,
+  isOfHabit,
   isOfNote,
   isOfTask,
   type Place,
@@ -23,13 +24,16 @@ import { type KeptValue, type ValueChange, valueOver } from "~/lib/drafts/task-c
 import { useQuery } from "~/lib/query-cache.tsx";
 import { api } from "../../../convex/_generated/api.js";
 import type { Id } from "../../../convex/_generated/dataModel.js";
+import type { HabitChange } from "../../../convex/habit.ts";
 import { type DocNode, docText, parseDetail, parseDoc } from "../../../convex/noteDoc.ts";
 import type { TaskChange } from "../../../convex/taskChange.ts";
 import type { Status } from "../../../convex/taskStatus.ts";
+import { ruleText } from "../habits/habit-words.ts";
 import { NoticeLine } from "../layout/ConnectionNotice.tsx";
 import { Icon } from "../layout/icons.tsx";
 import { BUTTON, COUNT, FOCUS_RING, ROW } from "../layout/ui.ts";
 import { noteName } from "../notes/note-name.ts";
+import { dayLabel } from "../sidebar/day-label.ts";
 import { STATUS_LABEL } from "../tasks/labels.ts";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog.tsx";
 import { useDrafts, useOutbox } from "./drafts-context.ts";
@@ -209,6 +213,13 @@ function TargetLink({ edit, children }: { edit: Edit; children: ReactNode }): Re
       </Link>
     );
   }
+  if (isOfHabit(edit)) {
+    return (
+      <Link to="/habits/$habitId" params={{ habitId: edit.habitId }} className={TARGET_LINK}>
+        {children}
+      </Link>
+    );
+  }
   // Where an 첨부 was put into is given up.
   if (edit.noteId === null) {
     return <>{children}</>;
@@ -233,6 +244,9 @@ function targetTitle({ edit, trouble }: Issue, taskTitles: ReadonlyMap<string, s
   if (edit.kind === "newAttachment") {
     return edit.fileName;
   }
+  if (isOfHabit(edit)) {
+    return edit.kind === "newHabit" ? edit.habit.name : edit.name;
+  }
   if (isOfNote(edit)) {
     return edit.title;
   }
@@ -248,6 +262,8 @@ const WORDLESS: ReadonlySet<Edit["kind"]> = new Set([
   "taskTrash",
   "newDay",
   "newAttachment",
+  "habit",
+  "habitCheck",
 ]);
 
 const projectName = (project: InProject) => project?.name ?? "프로젝트 없음";
@@ -277,10 +293,26 @@ function describe(edit: Edit, trouble: Trouble): { subject: string; mine: string
     case "noteTrash":
     case "taskTrash":
       return { subject: "휴지통", mine: edit.to ? "휴지통으로 옮기기" : "복원하기" };
+    case "newHabit":
+      return { subject: "새 습관", mine: edit.habit.name };
+    case "habit":
+      return { subject: "습관 고치기", mine: habitText(edit.change) };
+    case "habitCheck":
+      return { subject: "습관의 체크", mine: `${dayLabel(edit.date, "short")} ${edit.isDone ? "함" : "안 함"}` };
     case "task":
       return { subject: SUBJECT[edit.change.kind], mine: changeText(edit.change, trouble) };
   }
 }
+
+const habitText = ({ name, icon, rule, isStopped }: HabitChange): string =>
+  [
+    name,
+    rule && ruleText(rule),
+    icon !== undefined && "아이콘 바꾸기",
+    isStopped !== undefined && (isStopped ? "그만두기" : "다시 시작"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** One kept on the device that cannot be read is shown as it is, to be copied. */
 function textOf(stored: string, parse: (stored: string) => DocNode): string {

@@ -326,6 +326,9 @@ describe("the wrapper is structural, not a convention", () => {
       "./googleJobs.ts",
       // googleState.ts declares no functions — it holds where a 구글 연결 stands.
       "./googleState.ts",
+      // habit.ts declares no functions — what a 습관 is and how its days are counted (ADR-0061).
+      "./habit.ts",
+      "./habits.ts",
       // http.ts mounts Convex Auth's routes, the MCP route and Google's way back.
       "./http.ts",
       // imageSize.ts declares no functions — it says how large an image can be,

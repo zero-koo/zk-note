@@ -24,6 +24,8 @@ type TabPath = (typeof TABS)[number]["to"];
 /** Today's 데일리 노트 is a 노트 too, but it belongs to 오늘. */
 const TAB_OF: Partial<Record<Screen["kind"], TabPath>> = {
   daily: "/daily",
+  habits: "/daily",
+  habit: "/daily",
   note: "/notes",
   notes: "/notes",
   noteTrash: "/notes",

@@ -32,6 +32,7 @@ export type OwnedTable =
   | "attachments"
   | "projects"
   | "noteTemplates"
+  | "habits"
   | "taskEvents"
   | "apiTokens"
   | "chats"
