@@ -58,6 +58,7 @@ CI 는 테스트를 여러 조각으로 나눠 저마다 다른 백엔드로 돌
 | `ask` | 화면을 거치지 않고 백엔드의 쿼리, mutation, action 을 부른다. 인자를 주지 않으면 열린 노트에 부른다 |
 | `withoutFrames(page, act)` | 화면이 다음 프레임을 받지 못하는 동안 `act` 를 한다. 바쁜 기계에서 열리자마자 누른 키가 어디로 가는지 볼 때 쓴다 |
 | `finger(page, point)` | 화면에 손가락을 댄다. `moveTo` 로 끌고 `lift()` 로 뗀다. CDP 의 `synthesizeScrollGesture` 는 CI 의 리눅스에서 스크롤하지 않으니 쓰지 않는다 |
+| `slowSheet(page)`, `pressRising(page, target)`, `whenUp(target)` | 다음에 여는 시트를 천천히 올라오게 하고, 올라오는 시트 안의 것을 손가락으로 누른다. `whenUp` 은 누를 것이 화면에 나오기를 기다려 그 자리를 준다 |
 | `letPass(page, ms)` | 시간이 지나게 둔다. 그동안 아무 일도 없었음을 볼 때나, 길게 누르기처럼 시간 자체가 동작일 때만 쓴다 |
 | `compose(ime, text)` | CDP 로 한글을 조합하는 중인 상태를 만든다 |
 | `allowChat(page)`, `chatButton(page)`, `chat(page)`, `say(page, text)` | 이 사용자에게 대화를 허용하고, 여는 버튼과 열린 패널(휴대폰은 시트)을 찾고, 말을 보낸다. 목록으로는 `toChats`, 목록에서 열기는 `openChat`, 열린 대화의 id 는 `chatId`. 허용 목록은 백엔드의 환경변수다 |
