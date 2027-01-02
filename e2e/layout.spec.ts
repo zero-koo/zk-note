@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { issueToken } from "./bot.ts";
 import { drafts } from "./device-cache.ts";
 import { test } from "./fixtures.ts";
 import { expectNoFaults } from "./layout.ts";
@@ -117,6 +118,24 @@ test("화면이 어느 폭에서도 옆으로 넘치지 않고, 손가락으로 
     await untilLoaded(page);
     await expectNoFaults(page, path);
   }
+});
+
+test("발급한 토큰의 폐기 버튼은 위아래로 떨어져 보이고, 누르는 자리는 44px 이상이다", async ({ page, user }) => {
+  await signIn(page, user);
+  await issueToken(page, "워커", false);
+  await issueToken(page, "제로", true);
+  await page.goto("/settings");
+  const tokens = page.getByRole("list", { name: "발급한 토큰" });
+  const buttons = tokens.getByRole("button", { name: /토큰 폐기$/u });
+  await expect(buttons).toHaveCount(2);
+  await untilLoaded(page);
+  await expectNoFaults(page, "발급한 토큰");
+
+  const list = (await tokens.boundingBox())!;
+  const upper = (await buttons.first().boundingBox())!;
+  const lower = (await buttons.last().boundingBox())!;
+  const gaps = [upper.y - list.y, lower.y - (upper.y + upper.height), list.y + list.height - (lower.y + lower.height)];
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
 });
 
 test("태스크 줄에서 제목을 고치는 칸도 표시들에 밀려 44px 보다 좁아지지 않는다", async ({ page, user }) => {

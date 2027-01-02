@@ -164,7 +164,10 @@ export function ApiTokens(): ReactElement {
       {tokens !== undefined && tokens.length > 0 && (
         <ul aria-label="발급한 토큰" className="mt-[28px] overflow-hidden rounded-xl border">
           {tokens.map((token) => (
-            <li key={token._id} className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0">
+            <li
+              key={token._id}
+              className="flex min-h-[40px] pointer-coarse:min-h-[48px] items-center gap-[10px] border-t px-[12px] first:border-t-0"
+            >
               <span className="min-w-0 flex-1 truncate text-[14px]">{token.name}</span>
               {SCOPES.filter(({ scope }) => token.scopes.includes(scope)).map(({ scope, label }) => (
                 <span key={scope} className="rounded-sm bg-code-bg px-[6px] py-[1px] text-[12px] text-muted">
@@ -179,7 +182,7 @@ export function ApiTokens(): ReactElement {
                 aria-label={`${token.name} 토큰 폐기`}
                 onClick={() => setRevoking(token)}
                 {...lock}
-                className={`${BUTTON} border-danger text-danger`}
+                className={`touch-target h-[30px] shrink-0 rounded-md border border-danger px-[12px] text-[13px] text-danger hover:bg-hover not-data-locked:disabled:opacity-50 ${FOCUS_RING}`}
               >
                 폐기
               </button>
