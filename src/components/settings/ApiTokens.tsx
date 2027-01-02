@@ -86,42 +86,47 @@ export function ApiTokens(): ReactElement {
 
       <form
         aria-label="토큰 발급"
-        className="mt-[20px] flex flex-wrap gap-[8px]"
+        className="mt-[20px]"
         onSubmit={(event) => {
           event.preventDefault();
           void issue();
         }}
       >
-        <input
-          aria-label="토큰 이름"
-          placeholder="이름 (예: 워커)"
-          value={name}
-          maxLength={TOKEN_NAME_MAX}
-          onChange={(event) => setName(event.target.value)}
-          {...lock}
-          className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
-        />
-        <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>
-          발급
-        </button>
-        {SCOPES.filter(({ scope }) => scope !== "chat" || mayChat).map(({ scope, ask }) => (
-          <label
-            key={scope}
-            title={lock.title}
-            className="flex w-full pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted"
-          >
-            <input
-              type="checkbox"
-              checked={scopes.includes(scope)}
-              disabled={lock.disabled}
-              onChange={(event) =>
-                setScopes((given) => (event.target.checked ? [...given, scope] : given.filter((other) => other !== scope)))
-              }
-              className={`size-[14px] accent-accent ${FOCUS_RING}`}
-            />
-            {ask}
-          </label>
-        ))}
+        <div className="flex gap-[8px]">
+          <input
+            aria-label="토큰 이름"
+            placeholder="이름 (예: 워커)"
+            value={name}
+            maxLength={TOKEN_NAME_MAX}
+            onChange={(event) => setName(event.target.value)}
+            {...lock}
+            className={`h-[30px] pointer-coarse:h-[44px] min-w-0 flex-1 rounded-md border border-border-strong bg-transparent px-[10px] text-[14px] ${FOCUS_RING}`}
+          />
+          <button type="submit" disabled={name.trim() === ""} {...lock} className={BUTTON}>
+            발급
+          </button>
+        </div>
+        <fieldset className="mt-[20px]">
+          <legend className="mb-[4px] text-[12px] font-semibold text-muted">허락할 것</legend>
+          {SCOPES.filter(({ scope }) => scope !== "chat" || mayChat).map(({ scope, ask }) => (
+            <label
+              key={scope}
+              title={lock.title}
+              className="flex min-h-[28px] pointer-coarse:min-h-[44px] items-center gap-[8px] text-[13px] text-muted"
+            >
+              <input
+                type="checkbox"
+                checked={scopes.includes(scope)}
+                disabled={lock.disabled}
+                onChange={(event) =>
+                  setScopes((given) => (event.target.checked ? [...given, scope] : given.filter((other) => other !== scope)))
+                }
+                className={`size-[14px] shrink-0 accent-accent ${FOCUS_RING}`}
+              />
+              {ask}
+            </label>
+          ))}
+        </fieldset>
       </form>
       {error ? (
         <p role="alert" className="mt-[8px] text-[13px] text-danger">
@@ -149,15 +154,15 @@ export function ApiTokens(): ReactElement {
       ) : null}
 
       {tokens === undefined && (
-        <div className="mt-[20px]">
+        <div className="mt-[28px]">
           <Loading className="text-[13px]">
             <RowsShape count={3} />
           </Loading>
         </div>
       )}
-      {tokens?.length === 0 && <p className="mt-[20px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>}
+      {tokens?.length === 0 && <p className="mt-[28px] text-[14px] text-muted">발급한 토큰이 없습니다.</p>}
       {tokens !== undefined && tokens.length > 0 && (
-        <ul aria-label="발급한 토큰" className="mt-[20px] overflow-hidden rounded-xl border">
+        <ul aria-label="발급한 토큰" className="mt-[28px] overflow-hidden rounded-xl border">
           {tokens.map((token) => (
             <li key={token._id} className="flex min-h-[40px] items-center gap-[10px] border-t px-[12px] first:border-t-0">
               <span className="min-w-0 flex-1 truncate text-[14px]">{token.name}</span>

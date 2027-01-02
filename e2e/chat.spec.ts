@@ -184,6 +184,20 @@ test.describe("터치 기기", () => {
     await expectNoFaults(page, "지난 대화");
   });
 
+  test("발급 폼의 허락 항목은 이름 칸과 떨어진 한 묶음이고, 휴대폰에서도 누르기 좋다", async ({ page, user }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await page.goto("/settings");
+    const group = page.getByRole("group", { name: "허락할 것" });
+    await expect(group.getByRole("checkbox")).toHaveCount(2);
+    await untilLoaded(page);
+    await expectNoFaults(page, "발급 폼");
+
+    const name = (await page.getByLabel("토큰 이름").boundingBox())!;
+    const permissions = (await group.boundingBox())!;
+    expect(permissions.y - (name.y + name.height)).toBeCloseTo(20, 0);
+  });
+
   test("태블릿에서 노트의 블록 막대가 옆에 연 대화를 덮지 않는다", async ({ page, user }) => {
     await page.setViewportSize({ width: 1194, height: 834 });
     await signIn(page, user);
