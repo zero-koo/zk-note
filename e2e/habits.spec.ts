@@ -65,6 +65,26 @@ test("습관이 없으면 오늘 화면에 없고, 이름만 넣어 더하면 �
   await expect(page).toHaveURL(/\/habits$/u);
 });
 
+test("사이드바에서 습관 목록을 열고, 습관이 없으면 거기서 바로 더한다", async ({ page, user }) => {
+  await signIn(page, user);
+  await untilWritable(page);
+  const nav = page.getByRole("navigation", { name: "주요 화면" });
+  const marked = nav.locator("[aria-current]");
+  await expect(marked).toHaveAccessibleName("오늘");
+
+  await nav.getByRole("link", { name: "습관", exact: true }).click();
+  await expect(page).toHaveURL(/\/habits$/u);
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toHaveAccessibleName("습관");
+
+  await page.getByRole("button", { name: "새 습관" }).click();
+  await fillIn(page, "물 마시기");
+  await page.getByRole("link", { name: /^물 마시기/u }).click();
+  await expect(page.getByRole("heading", { name: "물 마시기" })).toBeVisible();
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toHaveAccessibleName("습관");
+});
+
 test("기록에서 지난 날을 고치고, 횟수를 바꾸고, 그만두었다 다시 시작한다", async ({ page, user }) => {
   // In the middle of a month, and of a week, so that all of it is on one screen.
   await page.clock.install({ time: new Date("2026-12-23T12:00:00") });
@@ -180,7 +200,7 @@ test("끊긴 기기와 다른 기기에서 같은 날을 체크하면 하나로 
   expect(await checks()).toEqual([]);
 });
 
-test("서버에 습관의 함수가 아직 없으면 습관만 없고 노트는 그대로 쓴다", async ({ page, user, network }) => {
+test("서버에 습관의 함수가 아직 없으면 습관만 열리지 않고 노트는 그대로 쓴다", async ({ page, user, network }) => {
   network.lack("habits");
   await signIn(page, user);
   await untilWritable(page);
@@ -192,7 +212,7 @@ test("서버에 습관의 함수가 아직 없으면 습관만 없고 노트는 
   await body(page).click();
   await page.keyboard.type("쓴 글");
   await expect(body(page)).toContainText("쓴 글");
-  await page.goto("/habits");
+  await page.getByRole("link", { name: "습관", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("이 화면을 열지 못했습니다");
 });
 

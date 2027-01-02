@@ -61,6 +61,8 @@ test("지난 날은 달과 해로 접혀 있고, 키보드로 펼치면 그 달�
 });
 
 test("열린 데일리 노트가 접힌 달에 있으면 그 달에, 펼치면 그 날에 표시가 있다", async ({ page }) => {
+  // Lower than this, all of the sidebar scrolls. Each of the 30 days with a row of its own would not fit here either.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await makeDays(page);
   const noteId = await ask(page, "mutation", "dailyNotes:open", { date: "2026-11-02" });
   await page.goto(`/notes/${noteId}`);

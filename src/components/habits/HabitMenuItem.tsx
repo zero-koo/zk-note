@@ -4,7 +4,7 @@ import { Icon } from "../layout/icons.tsx";
 import { DropdownMenuItem } from "../ui/dropdown-menu.tsx";
 import { useHabits } from "./use-habits.ts";
 
-/** In the menu of a 데일리 노트, where the first 습관 is added: until there is one, nothing else on the screen says so. */
+/** In the menu of a 데일리 노트, where the first 습관 is added: until there is one, a phone says so nowhere else. */
 export function HabitMenuItem({ onAdd }: { onAdd: () => void }): ReactElement | null {
   const habits = useHabits();
   const navigate = useNavigate();
