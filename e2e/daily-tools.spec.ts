@@ -52,6 +52,8 @@ test("봇이 그날의 데일리 노트를 만들어 맨 위에 넣으면 앱이
   await makeDailyTemplate(page);
   const token = await issueToken(page, "듀엣", true);
   const { id: task } = await callTool<{ id: string }>(token, "create_task", { title: "한자 외우기" });
+  // Today's has to be open first: pressed on its way there, the link goes on to today's.
+  await untilWritable(page);
 
   const day = await openDay(token, NEXT_DAY);
   expect(day.created).toBe(true);

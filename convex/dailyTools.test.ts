@@ -237,7 +237,7 @@ describe("prepend_note", () => {
     );
     await expect(
       tool("prepend_note", { note, version: 2, lines: [{ text: "가".repeat(BODY_MAX_BYTES / 3) }] }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/too large/u);
     expect(await blocksOf(note)).toEqual([p("글")]);
   });
 });
@@ -312,6 +312,49 @@ describe("a day written in out of the server's reach while an agent writes in it
     expect(await blocksOf(note)).toEqual(theirs);
   });
 
+  it("answers a plain save sent again as saved, with no 충돌 사본", async () => {
+    const { setup, note, save } = await start();
+    const sent = await save(note, 1, [p(WRITTEN)]);
+
+    expect(await save(note, 1, [p(WRITTEN)])).toEqual(sent);
+    expect(await titles(setup)).toEqual([DAY]);
+  });
+
+  it.each([
+    ["태스크", boxes(unmade("물 마시기"))],
+    ["항목", list("bulletList", "물 마시기")],
+  ])("keeps what the agent put after the %s the 템플릿 ends in", async (_, last) => {
+    const { setup, note, tool, version } = await start(p("오늘"), last);
+    const { id: task } = await tool("create_task", { title: "봇이 넣은 태스크" });
+    await tool("append_note", { note, version, lines: [{ text: "- 봇의 항목" }, { task }] });
+    const more = [list("bulletList", "봇의 항목"), boxes(box(task))];
+
+    expect(await sendBody(setup, note, 1, docOf(p(WRITTEN)))).toMatchObject({ status: "saved" });
+
+    const blocks = await setup.blocksOf(note);
+    expect(blocks.slice(0, 2)).toEqual([p(HANJA), p(WRITTEN)]);
+    expect(blocks.slice(2).map(({ type }) => type)).toEqual(more.map(({ type }) => type));
+    expect(JSON.stringify(blocks)).toContain("봇의 항목");
+    expect(JSON.stringify(blocks)).not.toContain("물 마시기");
+    expect(await titles(setup)).toEqual([DAY]);
+  });
+
+  it("takes back by the version an agent was given that change and those after it, and no other", async () => {
+    const { setup, note, tool, version, blocksOf } = await start(p("오늘"));
+    const second = await tool("append_note", { note, version, lines: [{ text: "둘째" }] });
+    const sent = await sendBody(setup, note, 1, docOf(p(WRITTEN)));
+    await sendBody(setup, note, (sent as { version: number }).version, docOf(p(`${WRITTEN} 더`)));
+    const now = (await bodyOf(setup, note)).version;
+
+    const undone = await tool("undo_note_edit", { note, version: now, edit: second.version });
+    expect(undone).toMatchObject({ restored: true });
+    expect(await blocksOf(note)).toEqual([p(HANJA), p(`${WRITTEN} 더`)]);
+
+    await tool("undo_note_edit", { note, version: undone.version, edit: version });
+    expect(await blocksOf(note)).toEqual([p(`${WRITTEN} 더`)]);
+    expect(await titles(setup)).toEqual([DAY]);
+  });
+
   it("can have the agent's lines taken back after, and the request that made them is still known", async () => {
     const { setup, note, tool, version } = await start();
     await sendBody(setup, note, 1, docOf(p(WRITTEN)));
@@ -340,6 +383,30 @@ describe("a 노트 the 소유자 writes in while an agent adds to it", () => {
     expect(await sendBody(setup, note, 2, docOf(p("첫 줄 고침"), p("끝 줄"), p()))).toEqual({ status: "saved", version: 5 });
 
     expect(await blocksOf(note)).toEqual([p("위"), p("첫 줄 고침"), p("끝 줄"), p("아래"), p()]);
+  });
+
+  it("keeps no agent's change where one was taken back before", async () => {
+    const { setup, note, tool, blocksOf } = await start();
+    await tool("prepend_note", { note, version: 2, lines: [{ text: "위" }] });
+    await tool("undo_note_edit", { note, version: 3, edit: 3 });
+
+    expect(await sendBody(setup, note, 2, docOf(p("고침")))).toEqual({ status: "saved", version: 5 });
+
+    const read = await tool("read_note", { note });
+    expect(read.version).toBe(5);
+    expect(read.agentEdits.map(({ version }: { version: number }) => version)).toEqual([4, 3]);
+    expect(await blocksOf(note)).toEqual([p("고침")]);
+  });
+
+  it("goes on with the list the 노트 ends in, around what was written in it", async () => {
+    const setup = await agent();
+    const { tool, noteOf, blocksOf } = setup;
+    const note = await noteOf([list("bulletList", "하나")]);
+    await tool("append_note", { note, version: 2, lines: [{ text: "- 봇" }] });
+
+    await sendBody(setup, note, 2, docOf(list("bulletList", "하나", "둘")));
+
+    expect((await blocksOf(note)).map(({ content }) => content!.length)).toEqual([3]);
   });
 
   it("makes a 충돌 사본 when the agent changed a line that was there", async () => {

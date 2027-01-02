@@ -183,6 +183,9 @@ export default defineSchema({
     requestHash: v.string(),
     // Set on an undo: the version made by the change it took back.
     undoes: v.optional(v.number()),
+    // Set where what agents added was put around what the 소유자 wrote on this
+    // earlier version (agentAdditions.ts). `doc` is what they wrote.
+    mergedSince: v.optional(v.number()),
   }).index("by_note_and_version", ["noteId", "version"]),
 
   // One per change an agent made to a 노트 other than to its body, with what

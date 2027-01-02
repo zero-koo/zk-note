@@ -569,7 +569,7 @@ const TOOLS: Tool[] = [
       "To take the change back, call undo_note_edit with `undo` as its `edit`. A note that is so already is left alone, with alreadyApplied: true, and " +
       "`undo` is null when it was not this request that made it so. The same request sent again changes nothing.",
     describe: {
-      notes: "The notes' ids, from find_notes or create_note.",
+      notes: "The notes' ids, from find_notes, create_note or open_daily_note.",
       add: "Like 여행 or 여행/제주. Use the ones list_tags gives before making another.",
       remove: "Exactly as list_tags or find_notes gives them.",
     },
@@ -604,7 +604,7 @@ const TOOLS: Tool[] = [
       "A note is in one project or none, and a daily note is in none. The tasks in a note keep the projects they have. Each note comes back with the " +
       "project it `was` in: to take the change back, give that. A note in an archived project stays there.",
     describe: {
-      notes: "The notes' ids, from find_notes or create_note.",
+      notes: "The notes' ids, from find_notes, create_note or open_daily_note.",
       project: "The project's name, from list_projects. null takes the notes out of the one they are in.",
     },
   }),

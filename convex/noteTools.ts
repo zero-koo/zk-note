@@ -73,7 +73,7 @@ export const reachableNotes = async (ctx: Reader, ids: string[]): Promise<Doc<"n
 export async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   const note = await reachableNote(ctx, id);
   if (note === null) {
-    throw new Error("Note not found. Give the id find_notes or create_note returns.");
+    throw new Error("Note not found. Give the id find_notes, create_note or open_daily_note returns.");
   }
   return note;
 }

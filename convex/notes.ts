@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
-import { addedByAgents, withAdditions } from "./agentAdditions.ts";
+import { addedByAgents, editMaking, withAdditions } from "./agentAdditions.ts";
 import { dropChanges } from "./agentNoteChange.ts";
 import {
   applyOnce,
@@ -99,7 +99,7 @@ export const get = ownerQuery({
   },
 });
 
-/** Create a new 노트 with an empty body. 데일리 노트 come from `dailyNotes.open` instead. */
+/** Create a new 노트 with an empty body. 데일리 노트 come from `dayNote` instead. */
 export const create = ownerMutation({
   args: {
     title: v.string(),
@@ -286,6 +286,7 @@ export async function saveOver(
   const lacking = isCurrent ? missedRetags : retags.filter(({ made }) => made > baseVersion);
   const last = templateAt === undefined ? (added?.before ?? body.doc) : EMPTY_DOC;
   const doc = by === undefined ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(last))) : sent;
+  const hasAdditions = added !== null && added.above.length + added.below.length > 0;
   const together = added && JSON.stringify(withAdditions(parseDoc(doc), added));
   const fits = together !== null && docBytes(together) <= BODY_MAX_BYTES;
   if ((isCurrent || fits) && note.deletedAt === undefined) {
@@ -294,13 +295,14 @@ export async function saveOver(
       saveKey,
       by,
       missedRetags: isCurrent ? missedRetags : [],
-      hasAdditions: added !== null,
+      hasAdditions,
     });
-    if (added !== null) {
-      const { author, requestHash } = added.last;
+    if (hasAdditions) {
+      const made = { version: version + 1, runBaseVersion: version, doc };
+      // No request made it, so none sent again is taken for it.
       await ctx.db.insert("agentEdits", {
-        ...{ userId: ctx.owner._id, noteId: note._id, author, requestHash },
-        ...{ version: version + 1, runBaseVersion: version, doc },
+        ...{ userId: ctx.owner._id, noteId: note._id, requestHash: "" },
+        ...{ ...made, ...added.row },
       });
     }
     if (templateAt !== undefined) {
@@ -310,6 +312,10 @@ export async function saveOver(
   }
   if (body.doc === doc) {
     return { status: "saved", version: current - missedRetags.length };
+  }
+  const merged = await editMaking(ctx, note._id, current);
+  if (merged?.mergedSince !== undefined && merged.doc === doc) {
+    return { status: "saved", version: merged.runBaseVersion };
   }
   const { title, projectId } = note;
   const folderId = await folderStillThere(ctx, note);
