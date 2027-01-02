@@ -11,6 +11,7 @@
 // sent again is answered as it was the first time.
 
 import type { Doc, Id } from "./_generated/dataModel.js";
+import { beforeMerged, editMaking } from "./agentAdditions.ts";
 import { type DocNode, parseDoc } from "./noteDoc.ts";
 import { bodyOf, renamed, saveConflictCopy, saveOver } from "./notes.ts";
 import type { AgentMutationCtx, Reader } from "./owner.ts";
@@ -36,16 +37,8 @@ export async function recentEdits(ctx: Reader, note: Doc<"notes">, version: numb
   if (latest?.version !== version || oldest === undefined || oldest.version <= latest.runBaseVersion + 1) {
     return recent;
   }
-  const first = await editMaking(ctx, note, latest.runBaseVersion + 1);
+  const first = await editMaking(ctx, note._id, latest.runBaseVersion + 1);
   return first === null ? recent : [...recent, first];
-}
-
-/** The agent's change that made `version` of a 노트, if one did and it is still kept. */
-async function editMaking(ctx: Reader, note: Doc<"notes">, version: number): Promise<Doc<"agentEdits"> | null> {
-  return await ctx.db
-    .query("agentEdits")
-    .withIndex("by_note_and_version", (q) => q.eq("noteId", note._id).eq("version", version))
-    .unique();
 }
 
 /** The agent's change that left `body` as it is, but for the 태그 renamed since: that is no edit of the 노트 (ADR-0038). */
@@ -56,12 +49,13 @@ async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] 
       edited -= 1;
     }
   }
-  return await editMaking(ctx, note, edited);
+  return await editMaking(ctx, note._id, edited);
 }
 
 /** What an agent asks for, whole. */
 type Request =
   | { append: unknown }
+  | { prepend: unknown }
   | { edit: unknown }
   | { intoTable: unknown }
   | { addRows: unknown }
@@ -79,7 +73,7 @@ const hashOf = (request: Request) => sha256(JSON.stringify(request));
 
 /** Whether it was this very request that made `version` of a 노트. */
 export async function hasMade(ctx: Reader, note: Doc<"notes">, version: number, request: Request): Promise<boolean> {
-  return (await editMaking(ctx, note, version))?.requestHash === (await hashOf(request));
+  return (await editMaking(ctx, note._id, version))?.requestHash === (await hashOf(request));
 }
 
 interface Applied {
@@ -130,22 +124,24 @@ export async function editAsAgent(
 /**
  * Put back the body from before the agent's change that made version `edit`.
  * When only agents have changed the 노트 since, their later changes go with
- * it. Once the 소유자 has, theirs stays and the old body goes into a 충돌 사본.
+ * it. Once the 소유자 has, theirs stays and the old body goes into a 충돌 사본,
+ * unless what they wrote was merged with the change: then only that goes.
  */
 export async function undoEdit(
   ctx: AgentMutationCtx,
   note: Doc<"notes">,
   { version, edit }: { version: number; edit: number },
 ): Promise<({ restored: true } & Applied) | { restored: false; copy: Id<"notes"> }> {
-  const undone = await editMaking(ctx, note, edit);
+  const undone = await editMaking(ctx, note._id, edit);
   if (undone === null) {
     throw new Error(`No agent's edit kept made version ${edit} of this note. read_note lists the latest ones.`);
   }
   const body = await bodyOf(ctx, note._id);
   const latest = await lastEdit(ctx, note, body);
-  const isOwnersSince = latest === null || latest.runBaseVersion >= edit;
+  const merged = await beforeMerged(ctx, undone, latest);
+  const isOwnersSince = merged === null && (latest === null || latest.runBaseVersion >= edit);
   const retagsSince = (body.retags ?? []).filter(({ made }) => made > edit);
-  const before = renamed(undone.doc, retagsSince);
+  const before = renamed(merged === null ? undone.doc : JSON.stringify(merged), retagsSince);
   if (version === body.version && isOwnersSince) {
     const { title, folderId, projectId } = note;
     const saveKey = `agent-undo-${undone._id}`;

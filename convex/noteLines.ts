@@ -49,7 +49,7 @@ export interface NewTable {
   rows: string[][];
 }
 
-/** What goes in at the end: a checkbox, or blocks. */
+/** What goes in at the end or the top: a checkbox, or blocks. */
 export type NewBlock = { taskId: string } | { blocks: DocNode[] };
 
 /** Past this a table is not read side by side on any screen. */
@@ -392,17 +392,34 @@ const rowNode = (cells: string[], types: string[]): DocNode => ({
   })),
 });
 
-/** `doc` with blocks added at its end, before the empty line the editor keeps there. */
-export function appendBlocks(doc: DocNode, added: NewBlock[]): DocNode {
-  const blocks = [...(doc.content ?? [])];
+/** `blocks` without the empty line the editor keeps at the end, and that line if it is there. */
+export function withoutEmptyLine(blocks: DocNode[]): [blocks: DocNode[], emptyLine: DocNode[]] {
   const last = blocks.at(-1);
   const isEmptyLine = last?.type === "paragraph" && (last.content ?? []).length === 0;
-  const tail = isEmptyLine ? blocks.splice(-1) : [];
-  const content = added
-    .map((block) => ("blocks" in block ? block.blocks : [{ type: "taskList", content: [checkbox(block.taskId)] }]))
-    .reduce(joinBlocks, blocks);
-  return { ...doc, content: [...content, ...tail] };
+  const end = isEmptyLine ? blocks.length - 1 : blocks.length;
+  return [blocks.slice(0, end), blocks.slice(end)];
 }
+
+/** What `change` makes of `blocks`, with the empty line at their end still there. */
+export function beforeEmptyLine(blocks: DocNode[], change: (blocks: DocNode[]) => DocNode[]): DocNode[] {
+  const [rest, emptyLine] = withoutEmptyLine(blocks);
+  return [...change(rest), ...emptyLine];
+}
+
+const blocksOf = (added: NewBlock): DocNode[] =>
+  "blocks" in added ? added.blocks : [{ type: "taskList", content: [checkbox(added.taskId)] }];
+
+/** `doc` with blocks added at its end, before the empty line the editor keeps there. */
+export const appendBlocks = (doc: DocNode, added: NewBlock[]): DocNode => ({
+  ...doc,
+  content: beforeEmptyLine(doc.content ?? [], (blocks) => added.map(blocksOf).reduce(joinBlocks, blocks)),
+});
+
+/** `doc` with blocks added above all it has. A list among them does not take in the one the 노트 starts with. */
+export const prependBlocks = (doc: DocNode, added: NewBlock[]): DocNode => ({
+  ...doc,
+  content: [...added.map(blocksOf).reduce(joinBlocks, []), ...(doc.content ?? [])],
+});
 
 /** Why a block cannot go after a line, or `null` when it can. */
 export const insertProblem = (line: Line): string | null =>
