@@ -4,9 +4,10 @@ import { expect, type Page } from "@playwright/test";
 import { finger } from "./finger.ts";
 import { test } from "./fixtures.ts";
 import { ask } from "./notes.ts";
+import { letPass } from "./pause.ts";
 import { pressRising, slowSheet, whenUp } from "./rising-sheet.ts";
 import { signIn } from "./sign-in.ts";
-import { accountButton, accountMenu } from "./tabs.ts";
+import { accountButton, accountMenu, tabs } from "./tabs.ts";
 
 test.use({ hasTouch: true, isMobile: true });
 test.beforeEach(async ({ page, user }) => {
@@ -16,7 +17,7 @@ test.beforeEach(async ({ page, user }) => {
 
 const bottomOf = (page: Page) =>
   page.locator("[data-slot=drawer-content]").evaluate((sheet) => Math.round(sheet.getBoundingClientRect().bottom));
-const tabsTop = (page: Page) => page.getByLabel("하단 탭").evaluate((bar) => Math.round(bar.getBoundingClientRect().top));
+const tabsTop = (page: Page) => tabs(page).evaluate((bar) => Math.round(bar.getBoundingClientRect().top));
 
 test("올라오는 계정 메뉴의 줄을 누르면 그 화면으로 간다", async ({ page }) => {
   await slowSheet(page);
@@ -47,12 +48,16 @@ test("올라오는 습관 폼에서 횟수를 누르면 골라진다", async ({ 
   await expect(weekly).toHaveAttribute("aria-pressed", "true");
 });
 
-test("올라오는 시트를 끌다 놓아도 끝까지 올라오고, 그 뒤에는 끌어서 닫는다", async ({ page }) => {
+test("올라오는 시트는 누르고 있으면 멈추고, 끌면 끝까지 올라온 뒤 끌어서 닫을 수 있다", async ({ page }) => {
   await slowSheet(page);
   await accountButton(page).tap();
   const name = accountMenu(page).getByText("앨리스", { exact: true });
   const from = await whenUp(name);
   const early = await finger(page, from);
+  const held = await bottomOf(page);
+  expect(held).toBeGreaterThan(await tabsTop(page));
+  await letPass(page, 500);
+  expect(await bottomOf(page)).toBe(held);
   await early.moveTo({ x: from.x, y: from.y + 60 });
   await early.lift();
   await expect.poll(() => bottomOf(page)).toBe(await tabsTop(page));

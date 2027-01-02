@@ -19,14 +19,15 @@ function DrawerTrigger(props: DrawerPrimitive.Trigger.Props) {
 const CLICK_MS = 100;
 
 /**
- * Stops a sheet that is still moving where it is pressed, until the press has
+ * Stops a sheet on its way up where it is pressed, until the press has
  * clicked. A click goes to what is under the finger as it lifts, which would
- * be something else by then: the sheet goes on meanwhile, and Base UI, taking
- * any touch for the start of a swipe, has it jump to its end.
+ * be something else by then: the sheet goes on meanwhile, and Base UI, which
+ * takes any touch for the start of a swipe and looks for the sheet by its
+ * `transform` and not its `translate`, has it jump to its end.
  */
-function holdStill({ currentTarget: sheet }: PointerEvent<HTMLElement>): void {
+function holdStill({ currentTarget: sheet, pointerId, button }: PointerEvent<HTMLElement>): void {
   const moves = sheet.getAnimations();
-  if (moves.length === 0) {
+  if (moves.length === 0 || button !== 0 || sheet.hasAttribute("data-ending-style")) {
     return;
   }
   for (const move of moves) {
@@ -48,7 +49,11 @@ function holdStill({ currentTarget: sheet }: PointerEvent<HTMLElement>): void {
       }
     }
   };
-  const onRelease = () => setTimeout(() => held.signal.aborted || letGo(), CLICK_MS);
+  const onRelease = (released: globalThis.PointerEvent) => {
+    if (released.pointerId === pointerId) {
+      setTimeout(() => held.signal.aborted || letGo(), CLICK_MS);
+    }
+  };
   const options = { capture: true, signal: held.signal };
   document.addEventListener("click", letGo, options);
   document.addEventListener("pointerup", onRelease, options);
