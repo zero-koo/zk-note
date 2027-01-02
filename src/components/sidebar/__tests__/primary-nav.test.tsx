@@ -43,7 +43,7 @@ describe("<PrimaryNav />", () => {
     expect(screen.getByText(`${OPEN_TASK_LIMIT}+`)).toBeTruthy();
   });
 
-  it("leads to 습관 without reading them: the server is asked only once their screen is open", () => {
+  it("leads to 습관 without reading them", () => {
     listing([]);
     render(<PrimaryNav />);
     expect(screen.getByRole("link", { name: "습관" }).getAttribute("href")).toBe("/habits");

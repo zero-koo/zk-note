@@ -200,7 +200,7 @@ test("끊긴 기기와 다른 기기에서 같은 날을 체크하면 하나로 
   expect(await checks()).toEqual([]);
 });
 
-test("서버에 습관의 함수가 아직 없으면 습관만 없고 노트는 그대로 쓴다", async ({ page, user, network }) => {
+test("서버에 습관의 함수가 아직 없으면 습관만 열리지 않고 노트는 그대로 쓴다", async ({ page, user, network }) => {
   network.lack("habits");
   await signIn(page, user);
   await untilWritable(page);
@@ -212,7 +212,7 @@ test("서버에 습관의 함수가 아직 없으면 습관만 없고 노트는 
   await body(page).click();
   await page.keyboard.type("쓴 글");
   await expect(body(page)).toContainText("쓴 글");
-  await page.goto("/habits");
+  await page.getByRole("link", { name: "습관", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("이 화면을 열지 못했습니다");
 });
 
