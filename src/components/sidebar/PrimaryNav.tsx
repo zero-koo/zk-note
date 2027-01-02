@@ -1,5 +1,5 @@
 /**
- * The sidebar's 주요 화면: 오늘 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
+ * The sidebar's 주요 화면: 오늘 · 습관 · 태스크 (남은 개수) · 프로젝트 · 캘린더 (issue #43).
  */
 
 import { Link } from "@tanstack/react-router";
@@ -24,6 +24,10 @@ export function PrimaryNav(): ReactElement {
       <Link to="/daily" aria-current={onToday ? "page" : undefined} className={`${ROW} ${onToday ? ROW_SELECTED : ""}`}>
         <Icon name="home" className="text-subtle" />
         <span className="min-w-0 flex-1 truncate">오늘</span>
+      </Link>
+      <Link to="/habits" className={ROW} activeProps={{ className: ROW_SELECTED }}>
+        <Icon name="heart" className="text-subtle" />
+        <span className="min-w-0 flex-1 truncate">습관</span>
       </Link>
       <Link to="/tasks" className={ROW} activeProps={{ className: ROW_SELECTED }}>
         <Icon name="checks" className="text-subtle" />

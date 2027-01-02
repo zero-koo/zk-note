@@ -42,4 +42,12 @@ describe("<PrimaryNav />", () => {
     expect(screen.getByRole("link", { name: `태스크 남은 태스크 ${OPEN_TASK_LIMIT}개 이상` })).toBeTruthy();
     expect(screen.getByText(`${OPEN_TASK_LIMIT}+`)).toBeTruthy();
   });
+
+  it("leads to 습관 without reading them: the server is asked only once their screen is open", () => {
+    listing([]);
+    render(<PrimaryNav />);
+    expect(screen.getByRole("link", { name: "습관" }).getAttribute("href")).toBe("/habits");
+    const asked = vi.mocked(useQuery).mock.calls.map(([query]) => getFunctionName(query));
+    expect(asked.filter((name) => name.startsWith("habits:"))).toEqual([]);
+  });
 });
