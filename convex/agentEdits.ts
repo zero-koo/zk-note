@@ -62,6 +62,7 @@ async function lastEdit(ctx: Reader, note: Doc<"notes">, { version, retags = [] 
 /** What an agent asks for, whole. */
 type Request =
   | { append: unknown }
+  | { prepend: unknown }
   | { edit: unknown }
   | { intoTable: unknown }
   | { addRows: unknown }

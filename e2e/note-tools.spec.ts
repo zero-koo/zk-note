@@ -118,7 +118,7 @@ test("봇이 문단을 표로 바꾸고 행을 더하면 열어 둔 노트에 �
   expect((await callTool<Read>(token, "read_note", { note })).version).toBeGreaterThan(undone.version);
 });
 
-test("오프라인에서 쓰는 사이에 봇이 고쳐도 쓴 글이 사본으로 남는다", async ({ page, network }) => {
+test("오프라인에서 쓰는 사이에 봇이 그 줄을 고쳐도 쓴 글이 사본으로 남는다", async ({ page, network }) => {
   const token = await issueToken(page, "제로", true);
   await openNewNote(page);
   await write(page, "저장한 글");
@@ -129,11 +129,15 @@ test("오프라인에서 쓰는 사이에 봇이 고쳐도 쓴 글이 사본으�
   await network.cutBackend();
   await write(page, ", 끊긴 동안 쓴 글");
   const { version } = await callTool<Read>(token, "read_note", { note });
-  await callTool(token, "append_note", { note, version, lines: [{ text: "봇이 덧붙인 줄" }] });
+  await callTool(token, "edit_note", {
+    note,
+    version,
+    edits: [{ line: 1, text: "저장한 글", to: { text: "봇이 고친 줄" } }],
+  });
   await network.restoreBackend();
 
   await expect(page.getByText("이 기기에서 고친 내용은 충돌 사본으로 저장했습니다.")).toBeVisible();
-  await expect(body(page).locator("p", { hasText: "봇이 덧붙인 줄" })).toBeVisible();
+  await expect(body(page).locator("p", { hasText: "봇이 고친 줄" })).toBeVisible();
   await expect(body(page)).not.toContainText("끊긴 동안 쓴 글");
   await page.getByRole("button", { name: "충돌 사본 열기" }).click();
   await expect(body(page)).toHaveText("저장한 글, 끊긴 동안 쓴 글");

@@ -22,6 +22,8 @@ const NOTE_TOOLS = [
   "get_note_files",
   "insert_note_file",
   "list_tags",
+  "open_daily_note",
+  "prepend_note",
   "put_notes_in_project",
   "read_note",
   "rename_note",
@@ -71,6 +73,8 @@ describe("the 노트 permission", () => {
       ["read_note", { note }],
       ["create_note", { title: "새 노트" }],
       ["append_note", { note, version: 1, lines: [{ text: "x" }] }],
+      ["prepend_note", { note, version: 1, lines: [{ text: "x" }] }],
+      ["open_daily_note", { date: "2026-12-25" }],
       ["edit_note", { note, version: 1, edits: [{ line: 1, text: "비밀", to: { text: "x" } }] }],
       [
         "turn_note_lines_into_table",
@@ -112,6 +116,9 @@ describe("the 노트 permission", () => {
     expect(await tool("find_notes", { query: "남의" })).toEqual({ notes: [] });
     await expect(tool("read_note", { note: theirs })).rejects.toThrow(/Note not found/u);
     await expect(tool("append_note", { note: theirs, version: 1, lines: [{ text: "x" }] })).rejects.toThrow(
+      /Note not found/u,
+    );
+    await expect(tool("prepend_note", { note: theirs, version: 1, lines: [{ text: "x" }] })).rejects.toThrow(
       /Note not found/u,
     );
     const edits = [{ line: 1, text: "남의 비밀", to: { text: "x" } }];
@@ -1003,7 +1010,7 @@ describe("a change and the version it was read at", () => {
   it("does not cost the 소유자 what they were writing on the version before", async () => {
     const { asMe, tool, noteOf, blocksOf } = await agent();
     const note = await noteOf([p("하나")]);
-    await tool("append_note", { note, version: 2, lines: [{ text: "봇의 줄" }] });
+    await tool("edit_note", { note, version: 2, edits: [{ line: 1, text: "하나", to: { text: "봇의 줄" } }] });
 
     const mine = JSON.stringify({ type: "doc", content: [p("하나, 오프라인에서 쓴 글")] });
     const result = await asMe.mutation(api.notes.applyBody, {
@@ -1020,7 +1027,7 @@ describe("a change and the version it was read at", () => {
       return;
     }
     expect(await blocksOf(result.copyId)).toEqual([p("하나, 오프라인에서 쓴 글")]);
-    expect(await blocksOf(note)).toEqual([p("하나"), p("봇의 줄")]);
+    expect(await blocksOf(note)).toEqual([p("봇의 줄")]);
   });
 });
 

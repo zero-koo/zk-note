@@ -16,6 +16,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
+import { addedByAgents, withAdditions } from "./agentAdditions.ts";
 import { dropChanges } from "./agentNoteChange.ts";
 import {
   applyOnce,
@@ -261,6 +262,10 @@ export const saveBody = ownerMutation({
  * What was written on a new 데일리 노트 while it was blank takes the place of
  * the 템플릿 another device started that day from meanwhile, 태스크 and all
  * (ADR-0046): nobody has written in it, so nothing is lost.
+ *
+ * What agents have only put above and below the version this was made on stays
+ * around it, as a version of its own (ADR-0030). The answer is the version
+ * before that one, as for a rename.
  */
 export async function saveOver(
   ctx: OwnerMutationCtx,
@@ -272,16 +277,34 @@ export async function saveOver(
   const retags = body.retags ?? [];
   const missedRetags = retags.filter(({ version }) => version > baseVersion);
   const templateAt = baseVersion === FIRST_VERSION ? body.templateAt : undefined;
+  const isAsTemplate = templateAt !== undefined && body.by?.kind !== "agent";
   // Nothing but the renames came after the version this was made on.
-  const isCurrent = templateAt !== undefined || current - baseVersion === missedRetags.length;
+  const isCurrent = isAsTemplate || current - baseVersion === missedRetags.length;
+  const seen = templateAt === undefined ? baseVersion : FIRST_VERSION + 1;
+  const added = isCurrent || by !== undefined ? null : await addedByAgents(ctx, body, seen);
   // One moved up since may be in the text a refused save was made on.
   const lacking = isCurrent ? missedRetags : retags.filter(({ made }) => made > baseVersion);
-  const last = templateAt === undefined ? body.doc : EMPTY_DOC;
+  const last = templateAt === undefined ? (added?.before ?? body.doc) : EMPTY_DOC;
   const doc = by === undefined ? JSON.stringify(withDropped(renamed(sent, lacking), parseDoc(last))) : sent;
-  if (isCurrent && note.deletedAt === undefined) {
-    const version = await writeBody(ctx, note._id, body, { doc, saveKey, by, missedRetags });
+  const together = added && JSON.stringify(withAdditions(parseDoc(doc), added));
+  const fits = together !== null && docBytes(together) <= BODY_MAX_BYTES;
+  if ((isCurrent || fits) && note.deletedAt === undefined) {
+    const version = await writeBody(ctx, note._id, body, {
+      doc: together ?? doc,
+      saveKey,
+      by,
+      missedRetags: isCurrent ? missedRetags : [],
+      hasAdditions: added !== null,
+    });
+    if (added !== null) {
+      const { author, requestHash } = added.last;
+      await ctx.db.insert("agentEdits", {
+        ...{ userId: ctx.owner._id, noteId: note._id, author, requestHash },
+        ...{ version: version + 1, runBaseVersion: version, doc },
+      });
+    }
     if (templateAt !== undefined) {
-      await trashAsMade(ctx, docTaskIds(parseDoc(body.doc)), templateAt);
+      await trashAsMade(ctx, docTaskIds(parseDoc(added?.before ?? body.doc)), templateAt);
     }
     return { status: "saved", version };
   }
@@ -395,7 +418,8 @@ export async function saveConflictCopy(
 /**
  * Write `doc` as the body of `noteId` at the version after `body`'s, with
  * what is derived from it. Returns that version. The renames of 태그 in
- * `missedRetags`, which `doc` has already been through, count as the versions after it.
+ * `missedRetags`, which `doc` has already been through, count as the versions after it,
+ * and so does what agents added to it, if `hasAdditions`.
  * `body` goes into the 지난 기록 when it is due (ADR-0052).
  */
 export async function writeBody(
@@ -407,7 +431,8 @@ export async function writeBody(
     saveKey,
     by,
     missedRetags = [],
-  }: { doc: string; saveKey: string; by: BodyAuthor | undefined; missedRetags?: Retags },
+    hasAdditions = false,
+  }: { doc: string; saveKey: string; by: BodyAuthor | undefined; missedRetags?: Retags; hasAdditions?: boolean },
 ): Promise<number> {
   const size = docBytes(doc);
   if (size > BODY_MAX_BYTES) {
@@ -430,12 +455,13 @@ export async function writeBody(
   const written = body?.doc === doc ? { savedAt: body.savedAt, by: body.by } : { savedAt: Date.now(), by };
   const next = {
     doc,
-    version: saved + missedRetags.length,
+    version: saved + missedRetags.length + (hasAdditions ? 1 : 0),
     text,
     saveKey,
     ...written,
     retags,
-    templateAt: undefined,
+    // An agent's change leaves it to be told from what the 소유자 wrote.
+    templateAt: by?.kind === "agent" ? body?.templateAt : undefined,
   };
   if (body === null) {
     await ctx.db.insert("noteBodies", { userId: ctx.owner._id, noteId, ...next });
