@@ -128,7 +128,7 @@ export default defineSchema({
     by: v.optional(bodyAuthorValidator),
     // The most characters `doc` had since one was last kept: how much was cut goes by it.
     longest: v.optional(v.number()),
-    // While `doc` is as a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
+    // While nobody but agents has changed `doc` since a new 데일리 노트 started from the 템플릿 (ADR-0046): the `updatedAt` its 태스크 were made with.
     templateAt: v.optional(v.number()),
     // The latest renames of 태그 in it, oldest first (ADR-0038). Each is a
     // version of its own, `version`. A late save put under one takes the place
@@ -183,6 +183,9 @@ export default defineSchema({
     requestHash: v.string(),
     // Set on an undo: the version made by the change it took back.
     undoes: v.optional(v.number()),
+    // Set where what agents added was put around what the 소유자 wrote on this
+    // earlier version (agentAdditions.ts). `doc` is what they wrote.
+    mergedSince: v.optional(v.number()),
   }).index("by_note_and_version", ["noteId", "version"]),
 
   // One per change an agent made to a 노트 other than to its body, with what

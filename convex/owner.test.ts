@@ -247,6 +247,9 @@ describe("the wrapper is structural, not a convention", () => {
 
   it("covers the whole backend, not an empty file list", () => {
     expect(backendFiles.sort()).toEqual([
+      // agentAdditions.ts declares no functions — it tells what agents added
+      // around a 노트's body, for notes.ts (ADR-0030).
+      "./agentAdditions.ts",
       // agentDetail.ts declares no functions — it reads and writes a 태스크's
       // detail as an agent's Markdown, for agentTools.ts (ADR-0035).
       "./agentDetail.ts",

@@ -1,19 +1,20 @@
 // convex/dailyNotes.ts
 //
-// 데일리 노트 are reached by date, never created by hand: `open` is the only
-// way one comes into being, which is what keeps one 노트 per date per 소유자.
+// 데일리 노트 are reached by date, never created by hand: `dayNote` is the only
+// way one comes into being, for the app (`open`) and for an agent
+// (`open_daily_note`), which is what keeps one 노트 per date per 소유자.
 //
-// That guarantee rests on Convex mutations being serializable. `open` reads
+// That guarantee rests on Convex mutations being serializable. `dayNote` reads
 // the `by_daily_date` range for the date before inserting, so two devices
 // opening the same day at once conflict on that read; Convex retries the
 // loser, which then finds the winner's 노트 and returns it.
 
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel.js";
+import type { Doc, Id } from "./_generated/dataModel.js";
 import { LIST_LIMIT } from "./limits.ts";
 import { insertEmptyBody, restoreNote } from "./notes.ts";
 import { startFromTemplate } from "./noteTemplates.ts";
-import { ownerMutation, ownerQuery } from "./owner.ts";
+import { getOwned, type OwnerMutationCtx, ownerMutation, ownerQuery } from "./owner.ts";
 
 const DATE = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
 
@@ -31,8 +32,41 @@ export function assertCalendarDate(value: string): void {
 }
 
 /**
- * The 데일리 노트 for `date`, created first — with an empty body — if there is none. The date comes
- * from the client because only the client knows the 사용자's time zone.
+ * The 데일리 노트 for `date`, in the 휴지통 or not, made first if there is none:
+ * with an empty body, or from the 템플릿 for them (ADR-0046). The caller has
+ * checked the date.
+ */
+export async function dayNote(
+  ctx: OwnerMutationCtx,
+  date: string,
+  { withTemplate }: { withTemplate: boolean },
+): Promise<{ note: Doc<"notes">; isNew: boolean }> {
+  const existing = await ctx.db
+    .query("notes")
+    .withIndex("by_daily_date", (q) => q.eq("userId", ctx.owner._id).eq("isDailyNote", true).eq("dailyNoteDate", date))
+    .unique();
+  if (existing !== null) {
+    return { note: existing, isNew: false };
+  }
+  const noteId = await ctx.db.insert("notes", {
+    userId: ctx.owner._id,
+    title: date,
+    tags: [],
+    linkedNoteIds: [],
+    isDailyNote: true,
+    dailyNoteDate: date,
+    updatedAt: Date.now(),
+  });
+  await insertEmptyBody(ctx, noteId);
+  if (withTemplate) {
+    await startFromTemplate(ctx, noteId, date);
+  }
+  return { note: await getOwned(ctx, "notes", noteId), isNew: true };
+}
+
+/**
+ * `dayNote` for the app. The date comes from the client because only the
+ * client knows the 사용자's time zone.
  *
  * One in the 휴지통 is still that date's, so no second is made. `leaveInTrash`
  * says the app can show it as such and offer to restore it. For an app from
@@ -45,33 +79,13 @@ export function assertCalendarDate(value: string): void {
 export const open = ownerMutation({
   args: { date: v.string(), leaveInTrash: v.optional(v.boolean()), withTemplate: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<Id<"notes">> => {
-    const { date } = args;
+    const { date, leaveInTrash, withTemplate = false } = args;
     assertCalendarDate(date);
-    const existing = await ctx.db
-      .query("notes")
-      .withIndex("by_daily_date", (q) => q.eq("userId", ctx.owner._id).eq("isDailyNote", true).eq("dailyNoteDate", date))
-      .unique();
-    if (existing !== null) {
-      if (existing.deletedAt !== undefined && !args.leaveInTrash) {
-        await restoreNote(ctx, existing);
-      }
-      return existing._id;
+    const { note } = await dayNote(ctx, date, { withTemplate });
+    if (note.deletedAt !== undefined && !leaveInTrash) {
+      await restoreNote(ctx, note);
     }
-
-    const noteId = await ctx.db.insert("notes", {
-      userId: ctx.owner._id,
-      title: date,
-      tags: [],
-      linkedNoteIds: [],
-      isDailyNote: true,
-      dailyNoteDate: date,
-      updatedAt: Date.now(),
-    });
-    await insertEmptyBody(ctx, noteId);
-    if (args.withTemplate) {
-      await startFromTemplate(ctx, noteId, date);
-    }
-    return noteId;
+    return note._id;
   },
 });
 

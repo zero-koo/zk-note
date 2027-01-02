@@ -17,7 +17,7 @@ import type { Doc } from "./_generated/dataModel.js";
 import { editAsAgent, recentEdits, undoEdit } from "./agentEdits.ts";
 import { recentChanges } from "./agentNoteChange.ts";
 import { describer, findTask, iso, projectNamed } from "./agentTools.ts";
-import { assertCalendarDate } from "./dailyNotes.ts";
+import { assertCalendarDate, dayNote } from "./dailyNotes.ts";
 import { SEARCH_LIMIT, TRASH_RETENTION_MS } from "./limits.ts";
 import { relinked, withTitles } from "./markdownLinks.ts";
 import { markdownToBlocks, overflowProblem } from "./markdownRead.ts";
@@ -33,6 +33,7 @@ import {
   type NewBlock,
   type NewLine,
   type NewTable,
+  prependBlocks,
   readLine,
   replaceLines,
   replaceProblem,
@@ -43,7 +44,7 @@ import {
   taskIdOf,
 } from "./noteLines.ts";
 import { bodyOf, createNote, findLiveNote, saveOver } from "./notes.ts";
-import { agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner.ts";
+import { type AgentMutationCtx, agentMutation, agentQuery, findOwned, getOwned, type Reader } from "./owner.ts";
 import { excerpt, searchTerms } from "./searchTerms.ts";
 import { noteIdsWithin, taggedNoteIds } from "./tags.ts";
 import { isTag, isWithin, withAbove } from "./tagText.ts";
@@ -72,7 +73,7 @@ export const reachableNotes = async (ctx: Reader, ids: string[]): Promise<Doc<"n
 export async function noteAt(ctx: Reader, id: string): Promise<Doc<"notes">> {
   const note = await reachableNote(ctx, id);
   if (note === null) {
-    throw new Error("Note not found. Give the id find_notes or create_note returns.");
+    throw new Error("Note not found. Give the id find_notes, create_note or open_daily_note returns.");
   }
   return note;
 }
@@ -183,9 +184,9 @@ function timeOf(name: string, given: string | undefined): number | undefined {
   return time;
 }
 
-function dayOf(name: string, given: string | undefined): string | undefined {
+function dayOf<T extends string | undefined>(name: string, given: T): T {
   if (given === undefined) {
-    return undefined;
+    return given;
   }
   try {
     assertCalendarDate(given);
@@ -382,7 +383,7 @@ export async function assertTitleFree(ctx: Reader, title: string, nothing: strin
   }
   if (DATE.test(title)) {
     throw new Error(
-      `A date alone is the title of a daily note, which only the app makes. ${nothing} Add words to the title.`,
+      `A date alone is the title of a daily note. ${nothing} Call open_daily_note for that day's, or add words to the title.`,
     );
   }
 }
@@ -443,26 +444,65 @@ export const create_note = agentMutation({
   },
 });
 
+export const openDailyNoteArgs = { date: v.string() };
+
+/**
+ * The 데일리 노트 of a day, made as the app makes one. Its 태스크 from the
+ * 템플릿 are the 소유자's own, so they bear no agent's name. One in the 휴지통
+ * stays there, as in the app, and is refused: the 소유자 threw that day away.
+ */
+export const open_daily_note = agentMutation({
+  scope: "notes",
+  args: openDailyNoteArgs,
+  handler: async (ctx, args) => {
+    const date = dayOf("date", args.date);
+    const asOwner = { ...ctx, author: undefined };
+    const { note, isNew } = await dayNote(asOwner, date, { withTemplate: true });
+    if (note.deletedAt !== undefined) {
+      throw new Error(
+        `The daily note of this date, ${note._id}, is in the trash, and a date has only one. Nothing was made. Ask the owner whether to bring it back: trash_notes does, with restore.`,
+      );
+    }
+    const { version } = await bodyOf(ctx, note._id);
+    return { note: note._id, title: note.title, date, version, created: isNew };
+  },
+});
+
 export const appendNoteArgs = { note: v.string(), version: v.number(), lines: v.array(newBlockValidator) };
 
 export const append_note = agentMutation({
   scope: "notes",
   args: appendNoteArgs,
-  handler: async (ctx, { note: id, version, lines }) => {
-    const note = await noteAt(ctx, id);
-    if (lines.length === 0) {
-      throw new Error("lines is empty");
-    }
-    return await editAsAgent(ctx, note, { version, request: { append: lines } }, async (doc) => {
-      const { relink } = await linesOf(ctx, doc);
-      const added = await newBlocks(ctx, lines);
-      return appendBlocks(
-        doc,
-        added.map((block) => ("blocks" in block ? { blocks: relink(block.blocks) } : block)),
-      );
-    });
-  },
+  handler: async (ctx, args) => await addLines(ctx, args, { append: args.lines }, appendBlocks),
 });
+
+export const prependNoteArgs = appendNoteArgs;
+
+export const prepend_note = agentMutation({
+  scope: "notes",
+  args: prependNoteArgs,
+  handler: async (ctx, args) => await addLines(ctx, args, { prepend: args.lines }, prependBlocks),
+});
+
+async function addLines(
+  ctx: AgentMutationCtx,
+  { note: id, version, lines }: ObjectType<typeof appendNoteArgs>,
+  request: { append: unknown } | { prepend: unknown },
+  put: (doc: DocNode, added: NewBlock[]) => DocNode,
+) {
+  const note = await noteAt(ctx, id);
+  if (lines.length === 0) {
+    throw new Error("lines is empty");
+  }
+  return await editAsAgent(ctx, note, { version, request }, async (doc) => {
+    const { relink } = await linesOf(ctx, doc);
+    const added = await newBlocks(ctx, lines);
+    return put(
+      doc,
+      added.map((block) => ("blocks" in block ? { blocks: relink(block.blocks) } : block)),
+    );
+  });
+}
 
 export const editNoteArgs = {
   note: v.string(),
