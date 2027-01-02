@@ -15,6 +15,7 @@ import { shifts, untilLoaded, untilWaitShows, watchLoading } from "./layout-shif
 import type { Network } from "./network.ts";
 import { ask, body, NOTE_MENUS, openNewNote, untilWritable, withTask, write } from "./notes.ts";
 import { letPass } from "./pause.ts";
+import { pressRising, slowSheet } from "./rising-sheet.ts";
 import { chooseLogout, loginButton, logOut, signIn } from "./sign-in.ts";
 import { setBackendVariables } from "./variables.ts";
 
@@ -182,6 +183,20 @@ test.describe("터치 기기", () => {
     await toChats(page);
     await expect(page.getByRole("list", { name: "지난 대화" })).toBeVisible();
     await expectNoFaults(page, "지난 대화");
+  });
+
+  test("대화를 열자마자 「보내기」를 눌러도 한 번 보내진다", async ({ page, user, network }) => {
+    await signIn(page, user);
+    await allowChat(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await slowSheet(page);
+    await chatButton(page).tap();
+    await chatInput(page).fill("배포해 줘");
+    await pressRising(page, page.getByRole("button", { name: "보내기" }));
+    await expect(page.getByRole("listitem", { name: "나" })).toHaveText(/배포해 줘/u);
+    await expect(chatInput(page)).toHaveValue("");
+    await expect(page.getByText("봇이 연결되지 않았습니다")).toBeVisible();
+    expect(network.mutations.filter((name) => name === "chats:send")).toHaveLength(1);
   });
 
   test("발급 폼의 허락 항목은 이름 칸과 떨어진 한 묶음이고, 휴대폰에서도 누르기 좋다", async ({ page, user }) => {
