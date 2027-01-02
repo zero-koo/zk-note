@@ -77,10 +77,11 @@ const VERSIONS = [STATELESS_VERSION, ...HANDSHAKE_VERSIONS];
 const SERVER_INFO = { name: "zk-note", version: "0.1.0" };
 const CAPABILITIES = { tools: {} };
 /**
- * How long an agent may go on with the tools it was given. They change only when
- * the backend is deployed. Private, as they differ by the token's permissions.
+ * How long an agent may go on with the tools it was given. Nothing tells it of a
+ * deploy that changed them, so this is how late one that heeds it may see
+ * them. Private, as they differ by the token's permissions.
  */
-const CACHE_HINTS = { ttlMs: 60 * 60 * 1000, cacheScope: "private" };
+const CACHE_HINTS = { ttlMs: 5 * 60 * 1000, cacheScope: "private" };
 
 type Tool<Args extends PropertyValidators = PropertyValidators> = {
   name: string;

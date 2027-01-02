@@ -222,6 +222,17 @@ describe("MCP 2026-07-28, which has no handshake", () => {
     expect(result.ttlMs).toBeGreaterThan(0);
   });
 
+  it("has an agent ask for the tools again within minutes, as nothing tells it that they changed", async () => {
+    const { post } = await agent();
+
+    const { result: discovered } = await read(await post(...stateless("server/discover")));
+    const { result: listed } = await read(await post(...stateless("tools/list")));
+
+    expect(discovered.capabilities).toEqual({ tools: {} });
+    expect(listed.ttlMs).toBeGreaterThan(0);
+    expect(listed.ttlMs).toBeLessThanOrEqual(5 * 60 * 1000);
+  });
+
   it("lists the tools and calls them as the versions before do", async () => {
     const { post, rpc } = await agent();
 
